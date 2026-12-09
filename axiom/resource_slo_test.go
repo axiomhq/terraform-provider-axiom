@@ -115,7 +115,7 @@ resource "axiom_slo" "test" {
   labels = []
   alerts = [
     { type = "burn_rate", burn_rate = 10, window_minutes = 60, interval_minutes = 5, notifier_ids = ["ntf_1"] },
-    { type = "slo_failing", interval_minutes = 10, name = "Budget gone", notify_every_run = true, trigger_from_n_runs = 3, trigger_after_n_positive_results = 2, second_delay = 30 },
+    { type = "slo_failing", interval_minutes = 10, name = "Budget gone", notify_every_run = true, trigger_from_n_runs = 3, trigger_after_n_positive_results = 2, second_delay = 30, include_chart = true, message_title_template = "{{.Title}}", metadata = { team = "a" }, labels = ["lbl_1"], disabled_until = "2030-01-01T00:00:00Z" },
   ]`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("axiom_slo.test", "id", "slo_test"),
@@ -129,6 +129,9 @@ resource "axiom_slo" "test" {
 					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.1.notify_every_run", "true"),
 					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.1.trigger_from_n_runs", "3"),
 					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.1.second_delay", "30"),
+					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.1.include_chart", "true"),
+					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.1.metadata.team", "a"),
+					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.1.labels.0", "lbl_1"),
 				),
 			},
 			{

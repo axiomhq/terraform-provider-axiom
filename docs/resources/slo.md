@@ -136,6 +136,12 @@ Optional:
 - `create_annotations` (Boolean) Creates annotations when the alert fires and resolves. When left out, the alert keeps its current value, which is false for a new alert.
 - `description` (String) Description of the alert's monitor. Generated when left out, in which case it stays unset in state. Once set it is kept when removed from the configuration.
 - `disabled` (Boolean) Pauses the alert. An alert of a disabled SLO is paused whatever this says. When left out, the alert keeps its current value.
+- `disabled_until` (String) Snoozes the alert until this RFC 3339 time. A time that has passed ends the snooze, and the API stops returning it.
+- `include_chart` (Boolean) Attaches a query chart to the alert's notifications. When left out, the alert keeps its current value.
+- `labels` (Set of String) Set of existing Axiom label IDs assigned to the alert's monitor. When left out, the alert keeps its current labels; an empty set removes them.
+- `message_body_template` (String) Go template, in Markdown, that replaces the body of the alert's notifications. It takes the same variables as `message_title_template`. An empty value keeps the default body.
+- `message_title_template` (String) Go template that replaces the title of the alert's notifications. It takes the variables of a monitor's message template, such as `{{.Title}}`, `{{.Name}}`, `{{.Action}}`, `{{.Value}}` and `{{.Threshold}}`. An empty value keeps the default title.
+- `metadata` (Map of String) Static key-value pairs, up to 20, that the alert's notifications carry, such as team or severity. The same rules as the metadata of a monitor apply. An empty map removes them.
 - `name` (String) Name of the alert's monitor. Generated from the SLO name and the alert when left out, in which case it stays unset in state and follows SLO renames. Once set it is kept when removed from the configuration.
 - `notifier_ids` (Set of String) Set of notifier IDs the alert's monitor notifies.
 - `notify_every_run` (Boolean) Notifies on every run while the condition holds, instead of only when the state changes. When left out, the alert keeps its current value, which is false for a new alert.

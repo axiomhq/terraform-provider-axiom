@@ -73,6 +73,24 @@ func sloRequestFromModel(ctx context.Context, plan SLOResourceModel, prior *SLOR
 			TriggerFromNRuns:             optInt64(a.TriggerFromNRuns),
 			TriggerAfterNPositiveResults: optInt64(a.TriggerAfterNPositiveResults),
 			SecondDelay:                  optInt64(a.SecondDelay),
+			IncludeChart:                 optBool(a.IncludeChart),
+			MessageTitleTemplate:         optString(a.MessageTitleTemplate),
+			MessageBodyTemplate:          optString(a.MessageBodyTemplate),
+		}
+		if !a.Metadata.IsNull() && !a.Metadata.IsUnknown() {
+			md := map[string]string{}
+			diags.Append(a.Metadata.ElementsAs(ctx, &md, false)...)
+			alert.Metadata = md
+		}
+		if !a.DisabledUntil.IsNull() && !a.DisabledUntil.IsUnknown() {
+			if t, err := time.Parse(time.RFC3339, a.DisabledUntil.ValueString()); err == nil {
+				alert.DisabledUntil = &t
+			}
+		}
+		if !a.Labels.IsNull() && !a.Labels.IsUnknown() {
+			lids := []string{}
+			diags.Append(a.Labels.ElementsAs(ctx, &lids, false)...)
+			alert.LabelIDs = lids
 		}
 		if id := a.ID.ValueString(); id != "" {
 			if old, ok := oldTypes[id]; !ok || old == string(alert.Type) {
@@ -142,6 +160,26 @@ func flattenSLO(ctx context.Context, res axiom.SLO, ref *SLOResourceModel) (SLOR
 		}
 		set, d := types.SetValueFrom(ctx, types.StringType, notifiers)
 		diags.Append(d...)
+		md := a.Metadata
+		if md == nil {
+			md = map[string]string{}
+		}
+		metadata, d := types.MapValueFrom(ctx, types.StringType, md)
+		diags.Append(d...)
+		lids := a.LabelIDs
+		if lids == nil {
+			lids = []string{}
+		}
+		alertLabels, d := types.SetValueFrom(ctx, types.StringType, lids)
+		diags.Append(d...)
+		disabledUntil := keepString(nil, old.DisabledUntil)
+		if a.DisabledUntil != nil {
+			disabledUntil = types.StringValue(a.DisabledUntil.UTC().Format(time.RFC3339))
+			// Keep the planned spelling when it is the same time.
+			if t, err := time.Parse(time.RFC3339, old.DisabledUntil.ValueString()); err == nil && t.Equal(*a.DisabledUntil) {
+				disabledUntil = old.DisabledUntil
+			}
+		}
 		m.Alerts = append(m.Alerts, sloAlertModel{
 			ID:              types.StringValue(a.ID),
 			Type:            types.StringValue(string(a.Type)),
@@ -163,6 +201,12 @@ func flattenSLO(ctx context.Context, res axiom.SLO, ref *SLOResourceModel) (SLOR
 			TriggerFromNRuns:             keepInt64(a.TriggerFromNRuns, old.TriggerFromNRuns),
 			TriggerAfterNPositiveResults: keepInt64(a.TriggerAfterNPositiveResults, old.TriggerAfterNPositiveResults),
 			SecondDelay:                  keepInt64(a.SecondDelay, old.SecondDelay),
+			IncludeChart:                 keepBool(a.IncludeChart, old.IncludeChart),
+			MessageTitleTemplate:         keepString(a.MessageTitleTemplate, old.MessageTitleTemplate),
+			MessageBodyTemplate:          keepString(a.MessageBodyTemplate, old.MessageBodyTemplate),
+			Metadata:                     metadata,
+			DisabledUntil:                disabledUntil,
+			Labels:                       alertLabels,
 		})
 	}
 	return m, diags

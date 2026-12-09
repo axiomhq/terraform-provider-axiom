@@ -3,11 +3,13 @@ package axiom
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/axiomhq/axiom-go/axiom"
 	"github.com/hashicorp/terraform-plugin-framework-validators/float64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -19,6 +21,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
@@ -105,6 +108,12 @@ type sloAlertModel struct {
 	TriggerFromNRuns             types.Int64  `tfsdk:"trigger_from_n_runs"`
 	TriggerAfterNPositiveResults types.Int64  `tfsdk:"trigger_after_n_positive_results"`
 	SecondDelay                  types.Int64  `tfsdk:"second_delay"`
+	IncludeChart                 types.Bool   `tfsdk:"include_chart"`
+	MessageTitleTemplate         types.String `tfsdk:"message_title_template"`
+	MessageBodyTemplate          types.String `tfsdk:"message_body_template"`
+	Metadata                     types.Map    `tfsdk:"metadata"`
+	DisabledUntil                types.String `tfsdk:"disabled_until"`
+	Labels                       types.Set    `tfsdk:"labels"`
 }
 
 func (r *SLOResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -132,6 +141,12 @@ func sloAlertObjectType() types.ObjectType {
 		"trigger_from_n_runs":              types.Int64Type,
 		"trigger_after_n_positive_results": types.Int64Type,
 		"second_delay":                     types.Int64Type,
+		"include_chart":                    types.BoolType,
+		"message_title_template":           types.StringType,
+		"message_body_template":            types.StringType,
+		"metadata":                         types.MapType{ElemType: types.StringType},
+		"disabled_until":                   types.StringType,
+		"labels":                           types.SetType{ElemType: types.StringType},
 	}}
 }
 
@@ -361,6 +376,39 @@ func (r *SLOResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 							Validators:          []validator.Int64{int64validator.AtLeast(0)},
 							PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
 						},
+						"include_chart": schema.BoolAttribute{
+							Optional: true, Computed: true,
+							MarkdownDescription: "Attaches a query chart to the alert's notifications. When left out, the alert keeps its current value.",
+							PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+						},
+						"message_title_template": schema.StringAttribute{
+							Optional: true, Computed: true,
+							MarkdownDescription: "Go template that replaces the title of the alert's notifications. It takes the variables of a monitor's message template, such as `{{.Title}}`, `{{.Name}}`, `{{.Action}}`, `{{.Value}}` and `{{.Threshold}}`. An empty value keeps the default title.",
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+						},
+						"message_body_template": schema.StringAttribute{
+							Optional: true, Computed: true,
+							MarkdownDescription: "Go template, in Markdown, that replaces the body of the alert's notifications. It takes the same variables as `message_title_template`. An empty value keeps the default body.",
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+						},
+						"metadata": schema.MapAttribute{
+							Optional: true, Computed: true,
+							ElementType:         types.StringType,
+							MarkdownDescription: "Static key-value pairs, up to 20, that the alert's notifications carry, such as team or severity. The same rules as the metadata of a monitor apply. An empty map removes them.",
+							Validators:          []validator.Map{mapvalidator.SizeAtMost(20)},
+							PlanModifiers:       []planmodifier.Map{mapplanmodifier.UseStateForUnknown()},
+						},
+						"disabled_until": schema.StringAttribute{
+							Optional: true, Computed: true,
+							MarkdownDescription: "Snoozes the alert until this RFC 3339 time. A time that has passed ends the snooze, and the API stops returning it.",
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+						},
+						"labels": schema.SetAttribute{
+							Optional: true, Computed: true,
+							ElementType:         types.StringType,
+							MarkdownDescription: "Set of existing Axiom label IDs assigned to the alert's monitor. When left out, the alert keeps its current labels; an empty set removes them.",
+							PlanModifiers:       []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
+						},
 					},
 				},
 			},
@@ -406,6 +454,11 @@ func (r *SLOResource) ValidateConfig(ctx context.Context, req resource.ValidateC
 		if !a.TriggerFromNRuns.IsNull() && !a.TriggerFromNRuns.IsUnknown() && !a.TriggerAfterNPositiveResults.IsNull() && !a.TriggerAfterNPositiveResults.IsUnknown() &&
 			a.TriggerAfterNPositiveResults.ValueInt64() > a.TriggerFromNRuns.ValueInt64() {
 			resp.Diagnostics.AddAttributeError(p.AtName("trigger_after_n_positive_results"), "Invalid trigger_after_n_positive_results", "It cannot be more than trigger_from_n_runs.")
+		}
+		if !a.DisabledUntil.IsNull() && !a.DisabledUntil.IsUnknown() {
+			if _, err := time.Parse(time.RFC3339, a.DisabledUntil.ValueString()); err != nil {
+				resp.Diagnostics.AddAttributeError(p.AtName("disabled_until"), "Invalid disabled_until", "Use an RFC 3339 time, such as 2030-01-01T00:00:00Z.")
+			}
 		}
 		switch a.Type.ValueString() {
 		case sloAlertBudgetRate:
