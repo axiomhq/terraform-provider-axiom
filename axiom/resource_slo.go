@@ -14,8 +14,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/float64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
@@ -91,6 +93,18 @@ type sloAlertModel struct {
 	WindowMinutes   types.Int64   `tfsdk:"window_minutes"`
 	IntervalMinutes types.Int64   `tfsdk:"interval_minutes"`
 	NotifierIDs     types.Set     `tfsdk:"notifier_ids"`
+
+	Name                         types.String `tfsdk:"name"`
+	Description                  types.String `tfsdk:"description"`
+	Disabled                     types.Bool   `tfsdk:"disabled"`
+	AlertOnNoData                types.Bool   `tfsdk:"alert_on_no_data"`
+	Resolvable                   types.Bool   `tfsdk:"resolvable"`
+	NotifyEveryRun               types.Bool   `tfsdk:"notify_every_run"`
+	SkipResolved                 types.Bool   `tfsdk:"skip_resolved"`
+	CreateAnnotations            types.Bool   `tfsdk:"create_annotations"`
+	TriggerFromNRuns             types.Int64  `tfsdk:"trigger_from_n_runs"`
+	TriggerAfterNPositiveResults types.Int64  `tfsdk:"trigger_after_n_positive_results"`
+	SecondDelay                  types.Int64  `tfsdk:"second_delay"`
 }
 
 func (r *SLOResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -106,6 +120,18 @@ func sloAlertObjectType() types.ObjectType {
 		"window_minutes":   types.Int64Type,
 		"interval_minutes": types.Int64Type,
 		"notifier_ids":     types.SetType{ElemType: types.StringType},
+
+		"name":                             types.StringType,
+		"description":                      types.StringType,
+		"disabled":                         types.BoolType,
+		"alert_on_no_data":                 types.BoolType,
+		"resolvable":                       types.BoolType,
+		"notify_every_run":                 types.BoolType,
+		"skip_resolved":                    types.BoolType,
+		"create_annotations":               types.BoolType,
+		"trigger_from_n_runs":              types.Int64Type,
+		"trigger_after_n_positive_results": types.Int64Type,
+		"second_delay":                     types.Int64Type,
 	}}
 }
 
@@ -277,6 +303,64 @@ func (r *SLOResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 							Default:             setdefault.StaticValue(types.SetValueMust(types.StringType, []attr.Value{})),
 							MarkdownDescription: "Set of notifier IDs the alert's monitor notifies.",
 						},
+						"name": schema.StringAttribute{
+							Optional: true, Computed: true,
+							MarkdownDescription: "Name of the alert's monitor. Generated from the SLO name and the alert when left out, in which case it stays unset in state and follows SLO renames. Once set it is kept when removed from the configuration.",
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+						},
+						"description": schema.StringAttribute{
+							Optional: true, Computed: true,
+							MarkdownDescription: "Description of the alert's monitor. Generated when left out, in which case it stays unset in state. Once set it is kept when removed from the configuration.",
+							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+						},
+						"disabled": schema.BoolAttribute{
+							Optional: true, Computed: true,
+							MarkdownDescription: "Pauses the alert. An alert of a disabled SLO is paused whatever this says. When left out, the alert keeps its current value.",
+							PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+						},
+						"alert_on_no_data": schema.BoolAttribute{
+							Optional: true, Computed: true,
+							MarkdownDescription: "Fires the alert when the SLO recorded no data in the checked time. When left out, the alert keeps its current value, which is false for a new alert.",
+							PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+						},
+						"resolvable": schema.BoolAttribute{
+							Optional: true, Computed: true,
+							MarkdownDescription: "Lets a person resolve the alert by hand. When left out, the alert keeps its current value, which is false for a new alert.",
+							PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+						},
+						"notify_every_run": schema.BoolAttribute{
+							Optional: true, Computed: true,
+							MarkdownDescription: "Notifies on every run while the condition holds, instead of only when the state changes. When left out, the alert keeps its current value, which is false for a new alert.",
+							PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+						},
+						"skip_resolved": schema.BoolAttribute{
+							Optional: true, Computed: true,
+							MarkdownDescription: "Skips the notification that the alert resolved. When left out, the alert keeps its current value, which is false for a new alert.",
+							PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+						},
+						"create_annotations": schema.BoolAttribute{
+							Optional: true, Computed: true,
+							MarkdownDescription: "Creates annotations when the alert fires and resolves. When left out, the alert keeps its current value, which is false for a new alert.",
+							PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+						},
+						"trigger_from_n_runs": schema.Int64Attribute{
+							Optional: true, Computed: true,
+							MarkdownDescription: "Number of latest runs the alert looks at to decide to fire, at least 1. Defaults to 1.",
+							Validators:          []validator.Int64{int64validator.AtLeast(1)},
+							PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+						},
+						"trigger_after_n_positive_results": schema.Int64Attribute{
+							Optional: true, Computed: true,
+							MarkdownDescription: "Number of those runs in which the condition must hold for the alert to fire, at least 1 and at most `trigger_from_n_runs`. Defaults to 1.",
+							Validators:          []validator.Int64{int64validator.AtLeast(1)},
+							PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+						},
+						"second_delay": schema.Int64Attribute{
+							Optional: true, Computed: true,
+							MarkdownDescription: "Seconds to wait after the end of the interval before the alert runs, to allow for ingestion delay. Defaults to 0.",
+							Validators:          []validator.Int64{int64validator.AtLeast(0)},
+							PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+						},
 					},
 				},
 			},
@@ -319,6 +403,10 @@ func (r *SLOResource) ValidateConfig(ctx context.Context, req resource.ValidateC
 			continue
 		}
 		p := path.Root("alerts").AtListIndex(i)
+		if !a.TriggerFromNRuns.IsNull() && !a.TriggerFromNRuns.IsUnknown() && !a.TriggerAfterNPositiveResults.IsNull() && !a.TriggerAfterNPositiveResults.IsUnknown() &&
+			a.TriggerAfterNPositiveResults.ValueInt64() > a.TriggerFromNRuns.ValueInt64() {
+			resp.Diagnostics.AddAttributeError(p.AtName("trigger_after_n_positive_results"), "Invalid trigger_after_n_positive_results", "It cannot be more than trigger_from_n_runs.")
+		}
 		switch a.Type.ValueString() {
 		case sloAlertBudgetRate:
 			if !a.BudgetPercent.IsUnknown() && !(a.BudgetPercent.ValueFloat64() > 0 && a.BudgetPercent.ValueFloat64() <= 100) {

@@ -115,7 +115,7 @@ resource "axiom_slo" "test" {
   labels = []
   alerts = [
     { type = "burn_rate", burn_rate = 10, window_minutes = 60, interval_minutes = 5, notifier_ids = ["ntf_1"] },
-    { type = "slo_failing", interval_minutes = 10 },
+    { type = "slo_failing", interval_minutes = 10, name = "Budget gone", notify_every_run = true, trigger_from_n_runs = 3, trigger_after_n_positive_results = 2, second_delay = 30 },
   ]`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("axiom_slo.test", "id", "slo_test"),
@@ -125,6 +125,10 @@ resource "axiom_slo" "test" {
 					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.0.id", "mon_1"),
 					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.1.id", "mon_2"),
 					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.0.burn_rate", "10"),
+					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.1.name", "Budget gone"),
+					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.1.notify_every_run", "true"),
+					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.1.trigger_from_n_runs", "3"),
+					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.1.second_delay", "30"),
 				),
 			},
 			{
@@ -190,6 +194,8 @@ resource "axiom_slo" "test" {
 	cases := map[string]struct{ body, err string }{
 		"time needs condition":    {`sli = { kind = "time", queries = [{ name = "sli", query = "q" }] }`, "needs a condition"},
 		"event rejects condition": {`sli = { condition = { operator = "<", threshold = 1 }, queries = [{ name = "sli", query = "q" }] }`, "does not take a condition"},
+		"triggers": {`sli = { queries = [{ name = "sli", query = "q" }] }
+  alerts = [{ type = "new_group", interval_minutes = 1, trigger_from_n_runs = 1, trigger_after_n_positive_results = 2 }]`, "cannot be more than"},
 		"burn rate needs rate": {`sli = { queries = [{ name = "sli", query = "q" }] }
   alerts = [{ type = "burn_rate", window_minutes = 5, interval_minutes = 1 }]`, "positive burn_rate"},
 		"budget needs window": {`sli = { queries = [{ name = "sli", query = "q" }] }

@@ -130,9 +130,20 @@ Required:
 
 Optional:
 
+- `alert_on_no_data` (Boolean) Fires the alert when the SLO recorded no data in the checked time. When left out, the alert keeps its current value, which is false for a new alert.
 - `budget_percent` (Number) Percent of the error budget a `budget_rate` alert fires at, above 0 and up to 100.
 - `burn_rate` (Number) Multiple of the allowed error rate a `burn_rate` alert fires at. Must be positive.
+- `create_annotations` (Boolean) Creates annotations when the alert fires and resolves. When left out, the alert keeps its current value, which is false for a new alert.
+- `description` (String) Description of the alert's monitor. Generated when left out, in which case it stays unset in state. Once set it is kept when removed from the configuration.
+- `disabled` (Boolean) Pauses the alert. An alert of a disabled SLO is paused whatever this says. When left out, the alert keeps its current value.
+- `name` (String) Name of the alert's monitor. Generated from the SLO name and the alert when left out, in which case it stays unset in state and follows SLO renames. Once set it is kept when removed from the configuration.
 - `notifier_ids` (Set of String) Set of notifier IDs the alert's monitor notifies.
+- `notify_every_run` (Boolean) Notifies on every run while the condition holds, instead of only when the state changes. When left out, the alert keeps its current value, which is false for a new alert.
+- `resolvable` (Boolean) Lets a person resolve the alert by hand. When left out, the alert keeps its current value, which is false for a new alert.
+- `second_delay` (Number) Seconds to wait after the end of the interval before the alert runs, to allow for ingestion delay. Defaults to 0.
+- `skip_resolved` (Boolean) Skips the notification that the alert resolved. When left out, the alert keeps its current value, which is false for a new alert.
+- `trigger_after_n_positive_results` (Number) Number of those runs in which the condition must hold for the alert to fire, at least 1 and at most `trigger_from_n_runs`. Defaults to 1.
+- `trigger_from_n_runs` (Number) Number of latest runs the alert looks at to decide to fire, at least 1. Defaults to 1.
 - `window_minutes` (Number) Minutes the `budget_rate` and `burn_rate` alerts measure over and the `stopped_reporting` alert waits for. An `slo_failing` alert looks ahead by it, up to the SLO window, and checks only the SLO window when it is 0.
 
 Read-Only:

@@ -61,6 +61,18 @@ func sloRequestFromModel(ctx context.Context, plan SLOResourceModel, prior *SLOR
 			WindowMinutes:   a.WindowMinutes.ValueInt64(),
 			IntervalMinutes: a.IntervalMinutes.ValueInt64(),
 			NotifierIDs:     ids,
+
+			Name:                         optString(a.Name),
+			Description:                  optString(a.Description),
+			Disabled:                     optBool(a.Disabled),
+			AlertOnNoData:                optBool(a.AlertOnNoData),
+			Resolvable:                   optBool(a.Resolvable),
+			NotifyEveryRun:               optBool(a.NotifyEveryRun),
+			SkipResolved:                 optBool(a.SkipResolved),
+			CreateAnnotations:            optBool(a.CreateAnnotations),
+			TriggerFromNRuns:             optInt64(a.TriggerFromNRuns),
+			TriggerAfterNPositiveResults: optInt64(a.TriggerAfterNPositiveResults),
+			SecondDelay:                  optInt64(a.SecondDelay),
 		}
 		if id := a.ID.ValueString(); id != "" {
 			if old, ok := oldTypes[id]; !ok || old == string(alert.Type) {
@@ -122,7 +134,8 @@ func flattenSLO(ctx context.Context, res axiom.SLO, ref *SLOResourceModel) (SLOR
 		prior = ref.Alerts
 	}
 	m.Alerts = []sloAlertModel{}
-	for _, a := range orderSLOAlerts(prior, res.Alerts) {
+	for i, a := range orderSLOAlerts(prior, res.Alerts) {
+		old := priorAlert(prior, i, a.ID)
 		notifiers := a.NotifierIDs
 		if notifiers == nil {
 			notifiers = []string{}
@@ -137,6 +150,19 @@ func flattenSLO(ctx context.Context, res axiom.SLO, ref *SLOResourceModel) (SLOR
 			WindowMinutes:   types.Int64Value(a.WindowMinutes),
 			IntervalMinutes: types.Int64Value(a.IntervalMinutes),
 			NotifierIDs:     set,
+
+			// The API leaves out what it generates, so keep what the plan set.
+			Name:                         keepString(a.Name, old.Name),
+			Description:                  keepString(a.Description, old.Description),
+			Disabled:                     keepBool(a.Disabled, old.Disabled),
+			AlertOnNoData:                keepBool(a.AlertOnNoData, old.AlertOnNoData),
+			Resolvable:                   keepBool(a.Resolvable, old.Resolvable),
+			NotifyEveryRun:               keepBool(a.NotifyEveryRun, old.NotifyEveryRun),
+			SkipResolved:                 keepBool(a.SkipResolved, old.SkipResolved),
+			CreateAnnotations:            keepBool(a.CreateAnnotations, old.CreateAnnotations),
+			TriggerFromNRuns:             keepInt64(a.TriggerFromNRuns, old.TriggerFromNRuns),
+			TriggerAfterNPositiveResults: keepInt64(a.TriggerAfterNPositiveResults, old.TriggerAfterNPositiveResults),
+			SecondDelay:                  keepInt64(a.SecondDelay, old.SecondDelay),
 		})
 	}
 	return m, diags
@@ -183,4 +209,70 @@ func orderSLOAlerts(prior []sloAlertModel, got []axiom.SLOAlert) []axiom.SLOAler
 		}
 	}
 	return out
+}
+
+// optString returns the value of a plan attribute, or nil when it is unset or unknown.
+func optString(v types.String) *string {
+	if v.IsNull() || v.IsUnknown() {
+		return nil
+	}
+	return new(v.ValueString())
+}
+
+func optBool(v types.Bool) *bool {
+	if v.IsNull() || v.IsUnknown() {
+		return nil
+	}
+	return new(v.ValueBool())
+}
+
+func optInt64(v types.Int64) *int64 {
+	if v.IsNull() || v.IsUnknown() {
+		return nil
+	}
+	return new(v.ValueInt64())
+}
+
+// priorAlert returns the alert of prior with the given ID, else the one at index i that has no ID yet, else the zero value with null settings.
+func priorAlert(prior []sloAlertModel, i int, id string) sloAlertModel {
+	for _, p := range prior {
+		if p.ID.ValueString() == id {
+			return p
+		}
+	}
+	if i < len(prior) && (prior[i].ID.IsUnknown() || prior[i].ID.IsNull()) {
+		return prior[i]
+	}
+	return sloAlertModel{}
+}
+
+// keepString returns the API value, or the prior one when the API leaves it out and the prior one is known.
+func keepString(got *string, prior types.String) types.String {
+	if got != nil {
+		return types.StringValue(*got)
+	}
+	if prior.IsUnknown() {
+		return types.StringNull()
+	}
+	return prior
+}
+
+func keepBool(got *bool, prior types.Bool) types.Bool {
+	if got != nil {
+		return types.BoolValue(*got)
+	}
+	if prior.IsUnknown() {
+		return types.BoolNull()
+	}
+	return prior
+}
+
+func keepInt64(got *int64, prior types.Int64) types.Int64 {
+	if got != nil {
+		return types.Int64Value(*got)
+	}
+	if prior.IsUnknown() {
+		return types.Int64Null()
+	}
+	return prior
 }
