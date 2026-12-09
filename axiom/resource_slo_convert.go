@@ -2,15 +2,17 @@ package axiom
 
 import (
 	"context"
+	"time"
 
+	"github.com/axiomhq/axiom-go/axiom"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 // sloRequestFromModel builds the request body. prior holds the state on update, so an alert whose type changed is sent without its ID.
-func sloRequestFromModel(ctx context.Context, plan SLOResourceModel, prior *SLOResourceModel) (sloRequest, diag.Diagnostics) {
+func sloRequestFromModel(ctx context.Context, plan SLOResourceModel, prior *SLOResourceModel) (axiom.SLO, diag.Diagnostics) {
 	var diags diag.Diagnostics
-	req := sloRequest{
+	req := axiom.SLO{
 		Name:            plan.Name.ValueString(),
 		Description:     plan.Description.ValueString(),
 		Target:          plan.Target.ValueFloat64(),
@@ -18,7 +20,7 @@ func sloRequestFromModel(ctx context.Context, plan SLOResourceModel, prior *SLOR
 		IntervalMinutes: plan.IntervalMinutes.ValueInt64(),
 		SecondDelay:     plan.SecondDelay.ValueInt64(),
 		Disabled:        plan.Disabled.ValueBool(),
-		Alerts:          []sloAlertJSON{},
+		Alerts:          []axiom.SLOAlert{},
 	}
 	if !plan.BackfillDays.IsNull() && !plan.BackfillDays.IsUnknown() {
 		v := plan.BackfillDays.ValueInt64()
@@ -33,12 +35,12 @@ func sloRequestFromModel(ctx context.Context, plan SLOResourceModel, prior *SLOR
 		}
 	}
 	if plan.SLI != nil {
-		req.SLI.Kind = plan.SLI.Kind.ValueString()
+		req.SLI.Kind = axiom.SLIKind(plan.SLI.Kind.ValueString())
 		if c := plan.SLI.Condition; c != nil {
-			req.SLI.Condition = &sloConditionJSON{Operator: c.Operator.ValueString(), Threshold: c.Threshold.ValueFloat64()}
+			req.SLI.Condition = &axiom.SLICondition{Operator: axiom.SLIOperator(c.Operator.ValueString()), Threshold: c.Threshold.ValueFloat64()}
 		}
 		for _, q := range plan.SLI.Queries {
-			req.SLI.Queries = append(req.SLI.Queries, sloQueryJSON{Name: q.Name.ValueString(), Query: q.Query.ValueString(), QueryType: q.QueryType.ValueString()})
+			req.SLI.Queries = append(req.SLI.Queries, axiom.SLIQuery{Name: q.Name.ValueString(), Query: q.Query.ValueString(), QueryType: axiom.SLIQueryType(q.QueryType.ValueString())})
 		}
 	}
 	oldTypes := map[string]string{}
@@ -52,8 +54,8 @@ func sloRequestFromModel(ctx context.Context, plan SLOResourceModel, prior *SLOR
 		if !a.NotifierIDs.IsNull() && !a.NotifierIDs.IsUnknown() {
 			diags.Append(a.NotifierIDs.ElementsAs(ctx, &ids, false)...)
 		}
-		alert := sloAlertJSON{
-			Type:            a.Type.ValueString(),
+		alert := axiom.SLOAlert{
+			Type:            axiom.SLOAlertType(a.Type.ValueString()),
 			BudgetPercent:   a.BudgetPercent.ValueFloat64(),
 			BurnRate:        a.BurnRate.ValueFloat64(),
 			WindowMinutes:   a.WindowMinutes.ValueInt64(),
@@ -61,7 +63,7 @@ func sloRequestFromModel(ctx context.Context, plan SLOResourceModel, prior *SLOR
 			NotifierIDs:     ids,
 		}
 		if id := a.ID.ValueString(); id != "" {
-			if old, ok := oldTypes[id]; !ok || old == alert.Type {
+			if old, ok := oldTypes[id]; !ok || old == string(alert.Type) {
 				alert.ID = id
 			}
 		}
@@ -71,7 +73,7 @@ func sloRequestFromModel(ctx context.Context, plan SLOResourceModel, prior *SLOR
 }
 
 // flattenSLO maps a response to state. ref is the plan or prior state and supplies what the API does not return.
-func flattenSLO(ctx context.Context, res sloResponse, ref *SLOResourceModel) (SLOResourceModel, diag.Diagnostics) {
+func flattenSLO(ctx context.Context, res axiom.SLO, ref *SLOResourceModel) (SLOResourceModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	m := SLOResourceModel{
 		ID:              types.StringValue(res.ID),
@@ -83,7 +85,7 @@ func flattenSLO(ctx context.Context, res sloResponse, ref *SLOResourceModel) (SL
 		SecondDelay:     types.Int64Value(res.SecondDelay),
 		BackfillDays:    types.Int64Null(),
 		Disabled:        types.BoolValue(res.Disabled),
-		CreatedAt:       types.StringValue(res.CreatedAt),
+		CreatedAt:       types.StringValue(res.CreatedAt.Format(time.RFC3339)),
 		CreatedBy:       types.StringValue(res.CreatedBy),
 	}
 	if ref != nil {
@@ -97,13 +99,13 @@ func flattenSLO(ctx context.Context, res sloResponse, ref *SLOResourceModel) (SL
 	diags.Append(d...)
 	m.Labels = labels
 
-	kind := res.SLI.Kind
+	kind := string(res.SLI.Kind)
 	if kind == "" {
 		kind = sloKindEvent
 	}
 	sli := &sloSLIModel{Kind: types.StringValue(kind)}
 	if c := res.SLI.Condition; c != nil {
-		sli.Condition = &sloConditionModel{Operator: types.StringValue(c.Operator), Threshold: types.Float64Value(c.Threshold)}
+		sli.Condition = &sloConditionModel{Operator: types.StringValue(string(c.Operator)), Threshold: types.Float64Value(c.Threshold)}
 	}
 	for i, q := range res.SLI.Queries {
 		text := q.Query
@@ -113,7 +115,7 @@ func flattenSLO(ctx context.Context, res sloResponse, ref *SLOResourceModel) (SL
 		queryType := types.StringNull()
 		// The API detects the language, so keep it only when the configuration set it.
 		if ref != nil && ref.SLI != nil && i < len(ref.SLI.Queries) && !ref.SLI.Queries[i].QueryType.IsNull() && q.QueryType != "" {
-			queryType = types.StringValue(q.QueryType)
+			queryType = types.StringValue(string(q.QueryType))
 		}
 		sli.Queries = append(sli.Queries, sloQueryModel{Name: types.StringValue(q.Name), Query: types.StringValue(text), QueryType: queryType})
 	}
@@ -133,7 +135,7 @@ func flattenSLO(ctx context.Context, res sloResponse, ref *SLOResourceModel) (SL
 		diags.Append(d...)
 		m.Alerts = append(m.Alerts, sloAlertModel{
 			ID:              types.StringValue(a.ID),
-			Type:            types.StringValue(a.Type),
+			Type:            types.StringValue(string(a.Type)),
 			BudgetPercent:   types.Float64Value(a.BudgetPercent),
 			BurnRate:        types.Float64Value(a.BurnRate),
 			WindowMinutes:   types.Int64Value(a.WindowMinutes),
@@ -145,8 +147,8 @@ func flattenSLO(ctx context.Context, res sloResponse, ref *SLOResourceModel) (SL
 }
 
 // orderSLOAlerts returns got in the order of prior. Alerts match by ID, then new ones fill the unknown slots by type, and leftovers go last.
-func orderSLOAlerts(prior []sloAlertModel, got []sloAlertJSON) []sloAlertJSON {
-	out := make([]sloAlertJSON, 0, len(got))
+func orderSLOAlerts(prior []sloAlertModel, got []axiom.SLOAlert) []axiom.SLOAlert {
+	out := make([]axiom.SLOAlert, 0, len(got))
 	used := make([]bool, len(got))
 	slots := make([]int, len(prior))
 	for i := range slots {
@@ -168,7 +170,7 @@ func orderSLOAlerts(prior []sloAlertModel, got []sloAlertJSON) []sloAlertJSON {
 			continue
 		}
 		for j, g := range got {
-			if !used[j] && g.Type == p.Type.ValueString() {
+			if !used[j] && string(g.Type) == p.Type.ValueString() {
 				slots[i], used[j] = j, true
 				break
 			}

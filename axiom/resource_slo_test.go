@@ -3,6 +3,7 @@ package axiom
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/axiomhq/axiom-go/axiom"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -22,7 +23,7 @@ func TestOrderSLOAlerts(t *testing.T) {
 		{ID: types.StringValue("b"), Type: types.StringValue("burn_rate")},
 		{ID: types.StringUnknown(), Type: types.StringValue("new_group")},
 	}
-	got := []sloAlertJSON{{ID: "x", Type: "new_group"}, {ID: "b", Type: "burn_rate"}, {ID: "z", Type: "slo_failing"}}
+	got := []axiom.SLOAlert{{ID: "x", Type: "new_group"}, {ID: "b", Type: "burn_rate"}, {ID: "z", Type: "slo_failing"}}
 	ordered := orderSLOAlerts(prior, got)
 	var ids []string
 	for _, a := range ordered {

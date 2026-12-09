@@ -3,8 +3,6 @@ package axiom
 import (
 	"context"
 	"fmt"
-	"net/http"
-	"net/url"
 
 	"github.com/axiomhq/axiom-go/axiom"
 	"github.com/hashicorp/terraform-plugin-framework-validators/float64validator"
@@ -93,64 +91,6 @@ type sloAlertModel struct {
 	WindowMinutes   types.Int64   `tfsdk:"window_minutes"`
 	IntervalMinutes types.Int64   `tfsdk:"interval_minutes"`
 	NotifierIDs     types.Set     `tfsdk:"notifier_ids"`
-}
-
-type sloRequest struct {
-	Name            string         `json:"name"`
-	Description     string         `json:"description"`
-	Target          float64        `json:"target"`
-	WindowDays      int64          `json:"windowDays"`
-	IntervalMinutes int64          `json:"intervalMinutes"`
-	SecondDelay     int64          `json:"secondDelay"`
-	BackfillDays    *int64         `json:"backfillDays,omitempty"`
-	Disabled        bool           `json:"disabled"`
-	LabelIDs        []string       `json:"labelIds,omitempty"`
-	SLI             sloSLIJSON     `json:"sli"`
-	Alerts          []sloAlertJSON `json:"alerts"`
-}
-
-type sloSLIJSON struct {
-	Kind      string            `json:"kind"`
-	Condition *sloConditionJSON `json:"condition,omitempty"`
-	Queries   []sloQueryJSON    `json:"queries"`
-}
-
-type sloConditionJSON struct {
-	Operator  string  `json:"operator"`
-	Threshold float64 `json:"threshold"`
-}
-
-type sloQueryJSON struct {
-	Name      string `json:"name"`
-	Query     string `json:"query,omitempty"`
-	APL       string `json:"apl,omitempty"`
-	QueryType string `json:"queryType,omitempty"`
-}
-
-type sloAlertJSON struct {
-	ID              string   `json:"id,omitempty"`
-	Type            string   `json:"type"`
-	BudgetPercent   float64  `json:"budgetPercent,omitempty"`
-	BurnRate        float64  `json:"burnRate,omitempty"`
-	WindowMinutes   int64    `json:"windowMinutes,omitempty"`
-	IntervalMinutes int64    `json:"intervalMinutes"`
-	NotifierIDs     []string `json:"notifierIds"`
-}
-
-type sloResponse struct {
-	ID              string         `json:"id"`
-	Name            string         `json:"name"`
-	Description     string         `json:"description"`
-	Target          float64        `json:"target"`
-	WindowDays      int64          `json:"windowDays"`
-	IntervalMinutes int64          `json:"intervalMinutes"`
-	SecondDelay     int64          `json:"secondDelay"`
-	Disabled        bool           `json:"disabled"`
-	LabelIDs        []string       `json:"labelIds"`
-	SLI             sloSLIJSON     `json:"sli"`
-	Alerts          []sloAlertJSON `json:"alerts"`
-	CreatedAt       string         `json:"createdAt"`
-	CreatedBy       string         `json:"createdBy"`
 }
 
 func (r *SLOResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -440,12 +380,12 @@ func (r *SLOResource) Create(ctx context.Context, req resource.CreateRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	var result sloResponse
-	if err := r.client.Call(ctx, http.MethodPost, "/v2/slos", body, &result); err != nil {
+	result, err := r.client.SLOs.Create(ctx, body)
+	if err != nil {
 		resp.Diagnostics.AddError("Unable to create SLO", err.Error())
 		return
 	}
-	state, diags := flattenSLO(ctx, result, &plan)
+	state, diags := flattenSLO(ctx, *result, &plan)
 	resp.Diagnostics.Append(diags...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
@@ -456,8 +396,8 @@ func (r *SLOResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	var result sloResponse
-	if err := r.client.Call(ctx, http.MethodGet, "/v2/slos/"+url.PathEscape(state.ID.ValueString()), nil, &result); err != nil {
+	result, err := r.client.SLOs.Get(ctx, state.ID.ValueString())
+	if err != nil {
 		if isNotFoundError(err) {
 			resp.State.RemoveResource(ctx)
 			return
@@ -465,7 +405,7 @@ func (r *SLOResource) Read(ctx context.Context, req resource.ReadRequest, resp *
 		resp.Diagnostics.AddError("Unable to read SLO", err.Error())
 		return
 	}
-	next, diags := flattenSLO(ctx, result, &state)
+	next, diags := flattenSLO(ctx, *result, &state)
 	resp.Diagnostics.Append(diags...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, next)...)
 }
@@ -482,12 +422,12 @@ func (r *SLOResource) Update(ctx context.Context, req resource.UpdateRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	var result sloResponse
-	if err := r.client.Call(ctx, http.MethodPut, "/v2/slos/"+url.PathEscape(state.ID.ValueString()), body, &result); err != nil {
+	result, err := r.client.SLOs.Update(ctx, state.ID.ValueString(), body)
+	if err != nil {
 		resp.Diagnostics.AddError("Unable to update SLO", err.Error())
 		return
 	}
-	next, diags := flattenSLO(ctx, result, &plan)
+	next, diags := flattenSLO(ctx, *result, &plan)
 	resp.Diagnostics.Append(diags...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, next)...)
 }
@@ -498,7 +438,7 @@ func (r *SLOResource) Delete(ctx context.Context, req resource.DeleteRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.client.Call(ctx, http.MethodDelete, "/v2/slos/"+url.PathEscape(state.ID.ValueString()), nil, nil); err != nil && !isNotFoundError(err) {
+	if err := r.client.SLOs.Delete(ctx, state.ID.ValueString()); err != nil && !isNotFoundError(err) {
 		resp.Diagnostics.AddError("Unable to delete SLO", err.Error())
 	}
 }
