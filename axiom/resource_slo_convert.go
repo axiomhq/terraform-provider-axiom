@@ -108,16 +108,12 @@ func flattenSLO(ctx context.Context, res axiom.SLO, ref *SLOResourceModel) (SLOR
 		sli.Condition = &sloConditionModel{Operator: types.StringValue(string(c.Operator)), Threshold: types.Float64Value(c.Threshold)}
 	}
 	for i, q := range res.SLI.Queries {
-		text := q.Query
-		if text == "" {
-			text = q.APL
-		}
 		queryType := types.StringNull()
 		// The API detects the language, so keep it only when the configuration set it.
 		if ref != nil && ref.SLI != nil && i < len(ref.SLI.Queries) && !ref.SLI.Queries[i].QueryType.IsNull() && q.QueryType != "" {
 			queryType = types.StringValue(string(q.QueryType))
 		}
-		sli.Queries = append(sli.Queries, sloQueryModel{Name: types.StringValue(q.Name), Query: types.StringValue(text), QueryType: queryType})
+		sli.Queries = append(sli.Queries, sloQueryModel{Name: types.StringValue(q.Name), Query: types.StringValue(q.Query), QueryType: queryType})
 	}
 	m.SLI = sli
 
