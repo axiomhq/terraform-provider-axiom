@@ -152,6 +152,7 @@ func (p *axiomProvider) Resources(_ context.Context) []func() resource.Resource 
 		NewDashboardResource,
 		NewDatasetResource,
 		NewLabelResource,
+		NewSLOResource,
 		NewMonitorResource,
 		NewNotifierResource,
 		NewUserResource,
