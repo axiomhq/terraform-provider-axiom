@@ -150,6 +150,7 @@ func (p *axiomProvider) EphemeralResources(_ context.Context) []func() ephemeral
 func (p *axiomProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		NewDashboardResource,
+		NewCorrelationResource,
 		NewDatasetResource,
 		NewLabelResource,
 		NewMonitorResource,
