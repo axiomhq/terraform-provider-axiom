@@ -79,6 +79,22 @@ The API token needs permission to manage views and query the underlying datasets
 The provider supports updates, deletion, and import by view name. Changing the name replaces the view.
 See the [view resource documentation](docs/resources/view.md) for the full schema and import example.
 
+## Create a correlation
+
+Group the logs, traces, and metrics datasets of one system with `axiom_correlation`:
+
+```hcl
+resource "axiom_correlation" "checkout" {
+  name           = "Checkout"
+  slug           = "checkout"
+  logs_dataset   = "checkout-logs"
+  traces_dataset = "checkout-traces"
+}
+```
+
+The API token needs permission to read, create, update, and delete datasets. A dataset can belong to only one live correlation. Changing the slug renames the correlation. At least one dataset is required, and removing a dataset attribute removes that link.
+See the [correlation resource documentation](docs/resources/correlation.md) for the full schema and import example.
+
 ## License
 
 For more information on licensing, see [LICENSE](./LICENSE).
