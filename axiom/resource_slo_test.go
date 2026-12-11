@@ -3,12 +3,13 @@ package axiom
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/axiomhq/axiom-go/axiom"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"sync"
 	"testing"
+
+	"github.com/axiomhq/axiom-go/axiom"
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -158,6 +159,44 @@ resource "axiom_slo" "test" {
 						last := bodies[len(bodies)-1]
 						second := last["alerts"].([]any)[1].(map[string]any)
 						assert.Equal(t, "stopped_reporting", second["type"])
+						// The new alert must not take the settings of the slo_failing alert it replaced at that index.
+						for _, k := range []string{"name", "notifyEveryRun", "triggerFromNRuns", "secondDelay", "includeChart", "messageTitleTemplate", "disabledUntil"} {
+							assert.Nil(t, second[k], k)
+						}
+						assert.Empty(t, second["metadata"], "metadata")
+						assert.Empty(t, second["labelIds"], "labelIds")
+						return nil
+					},
+				),
+			},
+			{
+				Config: config(base + `
+  alerts = [
+    { type = "burn_rate", burn_rate = 10, window_minutes = 60, interval_minutes = 5, name = "Fast burn", alert_on_no_data = true },
+    { type = "burn_rate", burn_rate = 6, window_minutes = 360, interval_minutes = 30 },
+  ]`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.0.id", "mon_1"),
+					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.1.id", "mon_4"),
+				),
+			},
+			{
+				// Removing the first alert keeps the second as it was: its own monitor, and not the first alert's settings.
+				Config: config(base + `
+  alerts = [
+    { type = "burn_rate", burn_rate = 6, window_minutes = 360, interval_minutes = 30 },
+  ]`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.#", "1"),
+					resource.TestCheckResourceAttr("axiom_slo.test", "alerts.0.id", "mon_4"),
+					resource.TestCheckNoResourceAttr("axiom_slo.test", "alerts.0.name"),
+					func(*terraform.State) error {
+						mu.Lock()
+						defer mu.Unlock()
+						only := bodies[len(bodies)-1]["alerts"].([]any)[0].(map[string]any)
+						assert.Equal(t, "mon_4", only["id"])
+						assert.Nil(t, only["name"])
+						assert.Nil(t, only["alertOnNoData"])
 						return nil
 					},
 				),

@@ -16,12 +16,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/float64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
@@ -280,7 +277,6 @@ func (r *SLOResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 						"id": schema.StringAttribute{
 							Computed:            true,
 							MarkdownDescription: "ID of the alert's monitor.",
-							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 						},
 						"type": schema.StringAttribute{
 							Required:            true,
@@ -321,93 +317,76 @@ func (r *SLOResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 						"name": schema.StringAttribute{
 							Optional: true, Computed: true,
 							MarkdownDescription: "Name of the alert's monitor. Generated from the SLO name and the alert when left out, in which case it stays unset in state and follows SLO renames. Once set it is kept when removed from the configuration.",
-							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 						},
 						"description": schema.StringAttribute{
 							Optional: true, Computed: true,
 							MarkdownDescription: "Description of the alert's monitor. Generated when left out, in which case it stays unset in state. Once set it is kept when removed from the configuration.",
-							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 						},
 						"disabled": schema.BoolAttribute{
 							Optional: true, Computed: true,
 							MarkdownDescription: "Pauses the alert. An alert of a disabled SLO is paused whatever this says. When left out, the alert keeps its current value.",
-							PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 						},
 						"alert_on_no_data": schema.BoolAttribute{
 							Optional: true, Computed: true,
 							MarkdownDescription: "Fires the alert when the SLO recorded no data in the checked time. When left out, the alert keeps its current value, which is false for a new alert.",
-							PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 						},
 						"resolvable": schema.BoolAttribute{
 							Optional: true, Computed: true,
 							MarkdownDescription: "Lets a person resolve the alert by hand. When left out, the alert keeps its current value, which is false for a new alert.",
-							PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 						},
 						"notify_every_run": schema.BoolAttribute{
 							Optional: true, Computed: true,
 							MarkdownDescription: "Notifies on every run while the condition holds, instead of only when the state changes. When left out, the alert keeps its current value, which is false for a new alert.",
-							PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 						},
 						"skip_resolved": schema.BoolAttribute{
 							Optional: true, Computed: true,
 							MarkdownDescription: "Skips the notification that the alert resolved. When left out, the alert keeps its current value, which is false for a new alert.",
-							PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 						},
 						"create_annotations": schema.BoolAttribute{
 							Optional: true, Computed: true,
 							MarkdownDescription: "Creates annotations when the alert fires and resolves. When left out, the alert keeps its current value, which is false for a new alert.",
-							PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 						},
 						"trigger_from_n_runs": schema.Int64Attribute{
 							Optional: true, Computed: true,
 							MarkdownDescription: "Number of latest runs the alert looks at to decide to fire, at least 1. Defaults to 1.",
 							Validators:          []validator.Int64{int64validator.AtLeast(1)},
-							PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
 						},
 						"trigger_after_n_positive_results": schema.Int64Attribute{
 							Optional: true, Computed: true,
 							MarkdownDescription: "Number of those runs in which the condition must hold for the alert to fire, at least 1 and at most `trigger_from_n_runs`. Defaults to 1.",
 							Validators:          []validator.Int64{int64validator.AtLeast(1)},
-							PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
 						},
 						"second_delay": schema.Int64Attribute{
 							Optional: true, Computed: true,
 							MarkdownDescription: "Seconds to wait after the end of the interval before the alert runs, to allow for ingestion delay. Defaults to 0.",
 							Validators:          []validator.Int64{int64validator.AtLeast(0)},
-							PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
 						},
 						"include_chart": schema.BoolAttribute{
 							Optional: true, Computed: true,
 							MarkdownDescription: "Attaches a query chart to the alert's notifications. When left out, the alert keeps its current value.",
-							PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 						},
 						"message_title_template": schema.StringAttribute{
 							Optional: true, Computed: true,
 							MarkdownDescription: "Go template that replaces the title of the alert's notifications. It takes the variables of a monitor's message template, such as `{{.Title}}`, `{{.Name}}`, `{{.Action}}`, `{{.Value}}` and `{{.Threshold}}`. An empty value keeps the default title.",
-							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 						},
 						"message_body_template": schema.StringAttribute{
 							Optional: true, Computed: true,
 							MarkdownDescription: "Go template, in Markdown, that replaces the body of the alert's notifications. It takes the same variables as `message_title_template`. An empty value keeps the default body.",
-							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 						},
 						"metadata": schema.MapAttribute{
 							Optional: true, Computed: true,
 							ElementType:         types.StringType,
 							MarkdownDescription: "Static key-value pairs, up to 20, that the alert's notifications carry, such as team or severity. The same rules as the metadata of a monitor apply. An empty map removes them.",
 							Validators:          []validator.Map{mapvalidator.SizeAtMost(20)},
-							PlanModifiers:       []planmodifier.Map{mapplanmodifier.UseStateForUnknown()},
 						},
 						"disabled_until": schema.StringAttribute{
 							Optional: true, Computed: true,
 							MarkdownDescription: "Snoozes the alert until this RFC 3339 time. A time that has passed ends the snooze, and the API stops returning it.",
-							PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 						},
 						"labels": schema.SetAttribute{
 							Optional: true, Computed: true,
 							ElementType:         types.StringType,
 							MarkdownDescription: "Set of existing Axiom label IDs assigned to the alert's monitor. When left out, the alert keeps its current labels; an empty set removes them.",
-							PlanModifiers:       []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
 						},
 					},
 				},
@@ -485,7 +464,8 @@ func sloRequireWindow(diags interface {
 	}
 }
 
-// ModifyPlan marks the monitor ID of an alert unknown when its type changes, because the API replaces the monitor.
+// ModifyPlan gives each planned alert the ID and unconfigured settings of the prior alert it continues.
+// Alerts match by identity, not list index, so removing or reordering alerts does not move settings between them.
 func (r *SLOResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
 		return
@@ -496,18 +476,82 @@ func (r *SLOResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	oldTypes := map[string]string{}
-	for _, a := range state.Alerts {
-		oldTypes[a.ID.ValueString()] = a.Type.ValueString()
-	}
-	for i, a := range plan.Alerts {
-		if a.ID.IsUnknown() || a.ID.IsNull() {
-			continue
-		}
-		if old, ok := oldTypes[a.ID.ValueString()]; ok && old != a.Type.ValueString() {
-			resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("alerts").AtListIndex(i).AtName("id"), types.StringUnknown())...)
+	for i, j := range matchSLOAlerts(state.Alerts, plan.Alerts) {
+		if j >= 0 {
+			plan.Alerts[i] = continueSLOAlert(state.Alerts[j], plan.Alerts[i])
 		}
 	}
+	resp.Diagnostics.Append(resp.Plan.Set(ctx, plan)...)
+}
+
+// matchSLOAlerts returns, for each planned alert, the index of the prior alert it continues, or -1 for a new alert.
+// An alert continues a prior one of the same type, preferring the same thresholds and window, then the same position.
+func matchSLOAlerts(prior, planned []sloAlertModel) []int {
+	match := make([]int, len(planned))
+	for i := range match {
+		match[i] = -1
+	}
+	used := make([]bool, len(prior))
+	sameType := func(p, a sloAlertModel) bool { return p.Type.Equal(a.Type) }
+	sameParams := func(p, a sloAlertModel) bool {
+		return sameType(p, a) && p.BudgetPercent.Equal(a.BudgetPercent) && p.BurnRate.Equal(a.BurnRate) && p.WindowMinutes.Equal(a.WindowMinutes)
+	}
+	samePosition := func(fits func(p, a sloAlertModel) bool) {
+		for i, a := range planned {
+			if match[i] < 0 && i < len(prior) && !used[i] && fits(prior[i], a) {
+				match[i], used[i] = i, true
+			}
+		}
+	}
+	anyPosition := func(fits func(p, a sloAlertModel) bool) {
+		for i, a := range planned {
+			if match[i] >= 0 {
+				continue
+			}
+			for j, p := range prior {
+				if !used[j] && fits(p, a) {
+					match[i], used[j] = j, true
+					break
+				}
+			}
+		}
+	}
+	samePosition(sameParams)
+	anyPosition(sameParams)
+	samePosition(sameType)
+	anyPosition(sameType)
+	return match
+}
+
+// continueSLOAlert returns a with the ID of prior, and prior's value for each setting a leaves unknown because it is not configured.
+func continueSLOAlert(prior, a sloAlertModel) sloAlertModel {
+	a.ID = prior.ID
+	a.Name = stateIfUnknown(a.Name, prior.Name)
+	a.Description = stateIfUnknown(a.Description, prior.Description)
+	a.Disabled = stateIfUnknown(a.Disabled, prior.Disabled)
+	a.AlertOnNoData = stateIfUnknown(a.AlertOnNoData, prior.AlertOnNoData)
+	a.Resolvable = stateIfUnknown(a.Resolvable, prior.Resolvable)
+	a.NotifyEveryRun = stateIfUnknown(a.NotifyEveryRun, prior.NotifyEveryRun)
+	a.SkipResolved = stateIfUnknown(a.SkipResolved, prior.SkipResolved)
+	a.CreateAnnotations = stateIfUnknown(a.CreateAnnotations, prior.CreateAnnotations)
+	a.TriggerFromNRuns = stateIfUnknown(a.TriggerFromNRuns, prior.TriggerFromNRuns)
+	a.TriggerAfterNPositiveResults = stateIfUnknown(a.TriggerAfterNPositiveResults, prior.TriggerAfterNPositiveResults)
+	a.SecondDelay = stateIfUnknown(a.SecondDelay, prior.SecondDelay)
+	a.IncludeChart = stateIfUnknown(a.IncludeChart, prior.IncludeChart)
+	a.MessageTitleTemplate = stateIfUnknown(a.MessageTitleTemplate, prior.MessageTitleTemplate)
+	a.MessageBodyTemplate = stateIfUnknown(a.MessageBodyTemplate, prior.MessageBodyTemplate)
+	a.Metadata = stateIfUnknown(a.Metadata, prior.Metadata)
+	a.DisabledUntil = stateIfUnknown(a.DisabledUntil, prior.DisabledUntil)
+	a.Labels = stateIfUnknown(a.Labels, prior.Labels)
+	return a
+}
+
+// stateIfUnknown returns prior when the planned value is unknown, as UseStateForUnknown does for a single attribute.
+func stateIfUnknown[T interface{ IsUnknown() bool }](planned, prior T) T {
+	if planned.IsUnknown() {
+		return prior
+	}
+	return planned
 }
 
 func (r *SLOResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
