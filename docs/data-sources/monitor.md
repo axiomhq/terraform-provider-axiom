@@ -32,6 +32,7 @@ description: |-
 - `include_chart` (Boolean) Whether to include a query chart in triggered notifications. This only has an effect on threshold monitors
 - `interval_minutes` (Number) How often the monitor should run
 - `labels` (Set of String) Set of Axiom label IDs assigned to this resource.
+- `metadata` (Map of String) Key-value pairs that notifications carry, such as team or severity.
 - `mpl_query` (String) The MPL query used inside the monitor (mutually exclusive with apl_query)
 - `name` (String) Monitor name
 - `notifier_ids` (List of String) A list of notifier id's to be used when this monitor triggers

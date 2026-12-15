@@ -94,6 +94,7 @@ type MonitorResourceModel struct {
 	TriggerFromNRuns             types.Int64   `tfsdk:"trigger_from_n_runs"`
 	TriggerAfterNPositiveResults types.Int64   `tfsdk:"trigger_after_n_positive_results"`
 	CompareDays                  types.Int64   `tfsdk:"compare_days"`
+	Metadata                     types.Map     `tfsdk:"metadata"`
 	Type                         types.String  `tfsdk:"type"`
 	CreatedBy                    types.String  `tfsdk:"created_by"`
 	CreatedAt                    types.String  `tfsdk:"created_at"`
@@ -317,6 +318,16 @@ func (r *MonitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Computed:            true,
 				Default:             int64default.StaticInt64(0),
 			},
+			"metadata": schema.MapAttribute{
+				MarkdownDescription: "Key-value pairs that notifications carry, such as team or severity. Custom webhook and message templates read them with `{{index .Metadata \"team\"}}`, and incident.io, PagerDuty, Opsgenie and Jira Service Management alerts include them. " +
+					"A value that contains `{{` is a template with the message template variables except `.Metadata`. " +
+					"At most 20 keys of 1 to 64 letters, digits, `_`, `.` or `-`, with values of at most 1024 bytes. " +
+					"Keys that notifiers set themselves are reserved: `monitor_id`, `monitor_name`, `description`, `labels`, `group`, `groups`, `value`, `level`, `body`, `Labels`, `Group` and keys starting with `group.`. " +
+					"Adding or changing metadata must be enabled for the organization. Omit to leave the monitor's metadata unchanged; use an empty map to remove it.",
+				Optional:    true,
+				Computed:    true,
+				ElementType: types.StringType,
+			},
 			"type": schema.StringAttribute{
 				MarkdownDescription: "The type of the monitor. Possible values include: 'Threshold', 'AnomalyDetection', 'MatchEvent'",
 				Required:            true,
@@ -421,6 +432,15 @@ func (r *MonitorResource) Update(ctx context.Context, req resource.UpdateRequest
 	if diags.HasError() {
 		resp.Diagnostics.Append(diags...)
 		return
+	}
+	// Metadata left out of the config keeps the stored values, even when the plan holds stale state.
+	var configMetadata types.Map
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("metadata"), &configMetadata)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if configMetadata.IsNull() {
+		monitor.Metadata = nil
 	}
 
 	// Removing thresholds from the configuration removes the monitor's named
@@ -651,6 +671,16 @@ func extractMonitorResourceModel(ctx context.Context, plan MonitorResourceModel)
 		mplQuery = plan.MPLQuery.ValueString()
 	}
 
+	// A nil map is not sent, so the API keeps the stored metadata.
+	var metadata map[string]string
+	if !plan.Metadata.IsNull() && !plan.Metadata.IsUnknown() {
+		metadata = map[string]string{}
+		diags.Append(plan.Metadata.ElementsAs(ctx, &metadata, false)...)
+		if diags.HasError() {
+			return nil, diags
+		}
+	}
+
 	return &axiom.Monitor{
 		Name:                         plan.Name.ValueString(),
 		AlertOnNoData:                plan.AlertOnNoData.ValueBool(),
@@ -675,6 +705,7 @@ func extractMonitorResourceModel(ctx context.Context, plan MonitorResourceModel)
 		CompareDays:                  plan.CompareDays.ValueInt64(),
 		Type:                         monitorType,
 		Thresholds:                   thresholds,
+		Metadata:                     metadata,
 	}, nil
 }
 
@@ -784,6 +815,7 @@ func flattenMonitor(monitor *axiom.Monitor, currentState *MonitorResourceModel) 
 		TriggerFromNRuns:             types.Int64Value(monitor.TriggerFromNRuns),
 		TriggerAfterNPositiveResults: types.Int64Value(monitor.TriggerAfterNPositiveResults),
 		CompareDays:                  types.Int64Value(monitor.CompareDays),
+		Metadata:                     flattenStringMap(monitor.Metadata),
 		Type:                         types.StringValue(monitor.Type.String()),
 		CreatedBy:                    types.StringValue(monitor.CreatedBy),
 		CreatedAt:                    types.StringValue(monitor.CreatedAt.Format(time.RFC3339)),
@@ -952,4 +984,13 @@ func validateAnomalyLevel(name types.String, value, recovery types.Float64) diag
 				name, recovery.ValueFloat64(), value.ValueFloat64()))
 	}
 	return diags
+}
+
+// flattenStringMap returns an empty map rather than null, so a configured empty map matches the state.
+func flattenStringMap(values map[string]string) types.Map {
+	elements := make(map[string]attr.Value, len(values))
+	for k, v := range values {
+		elements[k] = types.StringValue(v)
+	}
+	return types.MapValueMust(types.StringType, elements)
 }
