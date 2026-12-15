@@ -57,7 +57,7 @@ Optional:
 Required:
 
 - `discord_channel` (String) The discord channel
-- `discord_token` (String) The discord token
+- `discord_token` (String, Sensitive) The discord token
 
 
 <a id="nestedatt--properties--discord_webhook"></a>
@@ -65,7 +65,7 @@ Required:
 
 Required:
 
-- `discord_webhook_url` (String) The discord webhook URL
+- `discord_webhook_url` (String, Sensitive) The discord webhook URL
 
 
 <a id="nestedatt--properties--email"></a>
@@ -81,7 +81,7 @@ Required:
 
 Required:
 
-- `api_key` (String) The opsgenie API key
+- `api_key` (String, Sensitive) The opsgenie API key
 - `is_eu` (Boolean) The opsgenie is EU
 
 
@@ -90,11 +90,11 @@ Required:
 
 Required:
 
-- `routing_key` (String) The pagerduty routing key
+- `routing_key` (String, Sensitive) The pagerduty routing key
 
 Optional:
 
-- `token` (String, Deprecated) The pager duty token
+- `token` (String, Sensitive, Deprecated) The pager duty token
 
 
 <a id="nestedatt--properties--slack"></a>
@@ -102,7 +102,7 @@ Optional:
 
 Required:
 
-- `slack_url` (String) The slack URL
+- `slack_url` (String, Sensitive) The slack URL
 
 
 <a id="nestedatt--properties--webhook"></a>
