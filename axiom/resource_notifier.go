@@ -117,6 +117,7 @@ func (r *NotifierResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 							"slack_url": schema.StringAttribute{
 								MarkdownDescription: "The slack URL",
 								Required:            true,
+								Sensitive:           true,
 							},
 						},
 						Optional: true,
@@ -141,6 +142,7 @@ func (r *NotifierResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 							"discord_token": schema.StringAttribute{
 								MarkdownDescription: "The discord token",
 								Required:            true,
+								Sensitive:           true,
 							},
 						},
 						Optional: true,
@@ -161,6 +163,7 @@ func (r *NotifierResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 							"discord_webhook_url": schema.StringAttribute{
 								MarkdownDescription: "The discord webhook URL",
 								Required:            true,
+								Sensitive:           true,
 							},
 						},
 						Optional: true,
@@ -202,6 +205,7 @@ func (r *NotifierResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 							"api_key": schema.StringAttribute{
 								MarkdownDescription: "The opsgenie API key",
 								Required:            true,
+								Sensitive:           true,
 							},
 							"is_eu": schema.BoolAttribute{
 								MarkdownDescription: "The opsgenie is EU",
@@ -226,11 +230,13 @@ func (r *NotifierResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 							"routing_key": schema.StringAttribute{
 								MarkdownDescription: "The pagerduty routing key",
 								Required:            true,
+								Sensitive:           true,
 							},
 							"token": schema.StringAttribute{
 								MarkdownDescription: "The pager duty token",
 								Optional:            true,
 								DeprecationMessage:  "token is deprecated, and is not used",
+								Sensitive:           true,
 							},
 						},
 						Optional: true,
