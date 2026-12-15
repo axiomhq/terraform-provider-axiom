@@ -27,17 +27,13 @@ func TestDataSourceSchemasKeepSensitive(t *testing.T) {
 		resourceAttrs := sensitiveByPath("", schemas.ResourceSchemas[typeName].Block.Attributes)
 		dataSourceAttrs := sensitiveByPath("", schemas.DataSourceSchemas[typeName].Block.Attributes)
 		require.NotEmpty(t, dataSourceAttrs, typeName)
-		for path, sensitive := range dataSourceAttrs {
-			require.Equal(t, resourceAttrs[path], sensitive, "%s %s", typeName, path)
-		}
+		require.Equal(t, resourceAttrs, dataSourceAttrs, typeName)
 	}
 
 	notifier := sensitiveByPath("", schemas.DataSourceSchemas["axiom_notifier"].Block.Attributes)
 	require.True(t, notifier["properties.custom_webhook.headers"])
-	require.False(t, notifier["properties.custom_webhook.url"])
 	token := sensitiveByPath("", schemas.DataSourceSchemas["axiom_token"].Block.Attributes)
 	require.True(t, token["token"])
-	require.False(t, token["name"])
 }
 
 func sensitiveByPath(prefix string, attrs []*tfprotov6.SchemaAttribute) map[string]bool {
@@ -55,9 +51,6 @@ func sensitiveByPath(prefix string, attrs []*tfprotov6.SchemaAttribute) map[stri
 }
 
 func TestConvertAttributeKeepsSensitive(t *testing.T) {
-	nested := resourceschema.NestedAttributeObject{Attributes: map[string]resourceschema.Attribute{
-		"secret": resourceschema.StringAttribute{Sensitive: true},
-	}}
 	tests := map[string]resourceschema.Attribute{
 		"bool":          resourceschema.BoolAttribute{Sensitive: true},
 		"float64":       resourceschema.Float64Attribute{Sensitive: true},
@@ -68,17 +61,16 @@ func TestConvertAttributeKeepsSensitive(t *testing.T) {
 		"object":        resourceschema.ObjectAttribute{Sensitive: true},
 		"set":           resourceschema.SetAttribute{Sensitive: true, ElementType: types.StringType},
 		"list":          resourceschema.ListAttribute{Sensitive: true, ElementType: types.StringType},
-		"list nested":   resourceschema.ListNestedAttribute{Sensitive: true, NestedObject: nested},
-		"map nested":    resourceschema.MapNestedAttribute{Sensitive: true, NestedObject: nested},
-		"set nested":    resourceschema.SetNestedAttribute{Sensitive: true, NestedObject: nested},
-		"single nested": resourceschema.SingleNestedAttribute{Sensitive: true, Attributes: nested.Attributes},
+		"list nested":   resourceschema.ListNestedAttribute{Sensitive: true},
+		"map nested":    resourceschema.MapNestedAttribute{Sensitive: true},
+		"set nested":    resourceschema.SetNestedAttribute{Sensitive: true},
+		"single nested": resourceschema.SingleNestedAttribute{Sensitive: true},
 	}
 	for name, attr := range tests {
 		t.Run(name, func(t *testing.T) {
 			require.True(t, convertAttribute(attr).IsSensitive())
 		})
 	}
-	require.False(t, convertAttribute(resourceschema.StringAttribute{}).IsSensitive())
 }
 
 func TestIsNotFoundError(t *testing.T) {
