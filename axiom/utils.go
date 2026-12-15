@@ -65,36 +65,42 @@ func convertAttribute(resourceAttribute resourceschema.Attribute) datasourcesche
 	case resourceschema.BoolAttribute:
 		return datasourceschema.BoolAttribute{
 			Computed:            true,
+			Sensitive:           attr.Sensitive,
 			Description:         attr.Description,
 			MarkdownDescription: attr.MarkdownDescription,
 		}
 	case resourceschema.Float64Attribute:
 		return datasourceschema.Float64Attribute{
 			Computed:            true,
+			Sensitive:           attr.Sensitive,
 			Description:         attr.Description,
 			MarkdownDescription: attr.MarkdownDescription,
 		}
 	case resourceschema.Int64Attribute:
 		return datasourceschema.Int64Attribute{
 			Computed:            true,
+			Sensitive:           attr.Sensitive,
 			Description:         attr.Description,
 			MarkdownDescription: attr.MarkdownDescription,
 		}
 	case resourceschema.NumberAttribute:
 		return datasourceschema.NumberAttribute{
 			Computed:            true,
+			Sensitive:           attr.Sensitive,
 			Description:         attr.Description,
 			MarkdownDescription: attr.MarkdownDescription,
 		}
 	case resourceschema.StringAttribute:
 		return datasourceschema.StringAttribute{
 			Computed:            true,
+			Sensitive:           attr.Sensitive,
 			Description:         attr.Description,
 			MarkdownDescription: attr.MarkdownDescription,
 		}
 	case resourceschema.MapAttribute:
 		return datasourceschema.MapAttribute{
 			Computed:            true,
+			Sensitive:           attr.Sensitive,
 			Description:         attr.Description,
 			MarkdownDescription: attr.MarkdownDescription,
 			ElementType:         attr.ElementType,
@@ -102,6 +108,7 @@ func convertAttribute(resourceAttribute resourceschema.Attribute) datasourcesche
 	case resourceschema.ObjectAttribute:
 		return datasourceschema.ObjectAttribute{
 			Computed:            true,
+			Sensitive:           attr.Sensitive,
 			Description:         attr.Description,
 			MarkdownDescription: attr.MarkdownDescription,
 			AttributeTypes:      attr.AttributeTypes,
@@ -109,6 +116,7 @@ func convertAttribute(resourceAttribute resourceschema.Attribute) datasourcesche
 	case resourceschema.SetAttribute:
 		return datasourceschema.SetAttribute{
 			Computed:            true,
+			Sensitive:           attr.Sensitive,
 			Description:         attr.Description,
 			MarkdownDescription: attr.MarkdownDescription,
 			ElementType:         attr.ElementType,
@@ -116,6 +124,7 @@ func convertAttribute(resourceAttribute resourceschema.Attribute) datasourcesche
 	case resourceschema.ListNestedAttribute:
 		return datasourceschema.ListNestedAttribute{
 			Computed:            true,
+			Sensitive:           attr.Sensitive,
 			Description:         attr.Description,
 			MarkdownDescription: attr.MarkdownDescription,
 			NestedObject: datasourceschema.NestedAttributeObject{
@@ -125,6 +134,7 @@ func convertAttribute(resourceAttribute resourceschema.Attribute) datasourcesche
 	case resourceschema.ListAttribute:
 		return datasourceschema.ListAttribute{
 			Computed:            true,
+			Sensitive:           attr.Sensitive,
 			Description:         attr.Description,
 			MarkdownDescription: attr.MarkdownDescription,
 			ElementType:         attr.ElementType,
@@ -132,6 +142,7 @@ func convertAttribute(resourceAttribute resourceschema.Attribute) datasourcesche
 	case resourceschema.MapNestedAttribute:
 		return datasourceschema.MapNestedAttribute{
 			Computed:            true,
+			Sensitive:           attr.Sensitive,
 			Description:         attr.Description,
 			MarkdownDescription: attr.MarkdownDescription,
 			NestedObject: datasourceschema.NestedAttributeObject{
@@ -141,6 +152,7 @@ func convertAttribute(resourceAttribute resourceschema.Attribute) datasourcesche
 	case resourceschema.SetNestedAttribute:
 		return datasourceschema.SetNestedAttribute{
 			Computed:            true,
+			Sensitive:           attr.Sensitive,
 			Description:         attr.Description,
 			MarkdownDescription: attr.MarkdownDescription,
 			NestedObject: datasourceschema.NestedAttributeObject{
@@ -150,6 +162,7 @@ func convertAttribute(resourceAttribute resourceschema.Attribute) datasourcesche
 	case resourceschema.SingleNestedAttribute:
 		return datasourceschema.SingleNestedAttribute{
 			Computed:            true,
+			Sensitive:           attr.Sensitive,
 			Description:         attr.Description,
 			MarkdownDescription: attr.MarkdownDescription,
 			Attributes:          convertAttributes(attr.Attributes),

@@ -44,7 +44,7 @@ Read-Only:
 Read-Only:
 
 - `body` (String) The JSON body
-- `headers` (Map of String) Any headers associated with the request
+- `headers` (Map of String, Sensitive) Any headers associated with the request
 - `url` (String) The webhook URL
 
 
