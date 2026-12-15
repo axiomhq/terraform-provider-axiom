@@ -44,7 +44,7 @@ Read-Only:
 Read-Only:
 
 - `body` (String) The JSON body
-- `headers` (Map of String) Any headers associated with the request
+- `headers` (Map of String, Sensitive) Any headers associated with the request
 - `url` (String) The webhook URL
 
 
@@ -54,7 +54,7 @@ Read-Only:
 Read-Only:
 
 - `discord_channel` (String) The discord channel
-- `discord_token` (String) The discord token
+- `discord_token` (String, Sensitive) The discord token
 
 
 <a id="nestedatt--properties--discord_webhook"></a>
@@ -62,7 +62,7 @@ Read-Only:
 
 Read-Only:
 
-- `discord_webhook_url` (String) The discord webhook URL
+- `discord_webhook_url` (String, Sensitive) The discord webhook URL
 
 
 <a id="nestedatt--properties--email"></a>
@@ -78,7 +78,7 @@ Read-Only:
 
 Read-Only:
 
-- `api_key` (String) The opsgenie API key
+- `api_key` (String, Sensitive) The opsgenie API key
 - `is_eu` (Boolean) The opsgenie is EU
 
 
@@ -87,8 +87,8 @@ Read-Only:
 
 Read-Only:
 
-- `routing_key` (String) The pagerduty routing key
-- `token` (String) The pager duty token
+- `routing_key` (String, Sensitive) The pagerduty routing key
+- `token` (String, Sensitive) The pager duty token
 
 
 <a id="nestedatt--properties--slack"></a>
@@ -96,7 +96,7 @@ Read-Only:
 
 Read-Only:
 
-- `slack_url` (String) The slack URL
+- `slack_url` (String, Sensitive) The slack URL
 
 
 <a id="nestedatt--properties--webhook"></a>
