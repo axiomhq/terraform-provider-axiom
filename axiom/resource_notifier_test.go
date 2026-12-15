@@ -2,6 +2,7 @@ package axiom
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	ax "github.com/axiomhq/axiom-go/axiom"
@@ -138,4 +139,55 @@ func testConfigNotifier(notifierType, notifierConfig string) string {
 			properties = ` + notifierConfig + `
 		}
 	`
+}
+
+func TestNotifiers_encryptedSecrets(t *testing.T) {
+	client, err := ax.NewClient()
+	assert.NoError(t, err)
+
+	cursor := func(name string) string {
+		return strings.Replace(testConfigNotifier("cursor", ` {
+			cursor = {
+				webhook_url = "https://api2.cursor.sh/automations/webhook/terraform-test"
+				token       = "cursor-test-token"
+			} }`), `name = "cursor"`, `name = "`+name+`"`, 1)
+	}
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: map[string]func() (tfprotov6.ProviderServer, error){
+			"axiom": providerserver.NewProtocol6WithError(NewAxiomProvider()),
+		},
+		CheckDestroy: testAccCheckAxiomResourcesDestroyed(client),
+		Steps: []resource.TestStep{
+			{
+				// Axiom returns the token encrypted; state keeps the configured token, so the plan stays empty.
+				Config: cursor("cursor"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("axiom_notifier.cursor", "properties.cursor.token", "cursor-test-token"),
+					testAccCheckResourcesCreatesCorrectValues(client, "axiom_notifier.cursor", "properties.cursor.webhook_url", "properties.cursor.webhookUrl"),
+				),
+			},
+			{
+				Config: cursor("cursor renamed"),
+				Check:  resource.TestCheckResourceAttr("axiom_notifier.cursor", "name", "cursor renamed"),
+			},
+			{
+				ResourceName:            "axiom_notifier.cursor",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"properties.cursor.token"},
+			},
+			{
+				Config: testConfigNotifier("claude_code", ` {
+					claude_code = {
+						routine_id = "trig_terraform_test"
+						token      = "claude-test-token"
+					} }`),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("axiom_notifier.claude_code", "properties.claude_code.token", "claude-test-token"),
+					testAccCheckResourcesCreatesCorrectValues(client, "axiom_notifier.claude_code", "properties.claude_code.routine_id", "properties.claudeCode.routineId"),
+				),
+			},
+		},
+	})
 }

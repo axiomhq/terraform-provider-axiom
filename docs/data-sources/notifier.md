@@ -29,14 +29,55 @@ description: |-
 
 Read-Only:
 
+- `amp` (Attributes) An Amp plugin webhook (see [below for nested schema](#nestedatt--properties--amp))
+- `chatgpt_workspace_agent` (Attributes) A published ChatGPT workspace agent API channel (see [below for nested schema](#nestedatt--properties--chatgpt_workspace_agent))
+- `claude_code` (Attributes) A Claude Code routine (see [below for nested schema](#nestedatt--properties--claude_code))
+- `cursor` (Attributes) A Cursor automation webhook (see [below for nested schema](#nestedatt--properties--cursor))
 - `custom_webhook` (Attributes) (see [below for nested schema](#nestedatt--properties--custom_webhook))
 - `discord` (Attributes) (see [below for nested schema](#nestedatt--properties--discord))
 - `discord_webhook` (Attributes) (see [below for nested schema](#nestedatt--properties--discord_webhook))
 - `email` (Attributes) (see [below for nested schema](#nestedatt--properties--email))
+- `incident_io` (Attributes) incident.io alerts through an HTTP alert source (see [below for nested schema](#nestedatt--properties--incident_io))
+- `jira_service_management` (Attributes) Jira Service Management alerts through an API integration (see [below for nested schema](#nestedatt--properties--jira_service_management))
 - `opsgenie` (Attributes) (see [below for nested schema](#nestedatt--properties--opsgenie))
 - `pagerduty` (Attributes) (see [below for nested schema](#nestedatt--properties--pagerduty))
 - `slack` (Attributes) (see [below for nested schema](#nestedatt--properties--slack))
 - `webhook` (Attributes) (see [below for nested schema](#nestedatt--properties--webhook))
+
+<a id="nestedatt--properties--amp"></a>
+### Nested Schema for `properties.amp`
+
+Read-Only:
+
+- `webhook_url` (String, Sensitive) Secret HTTPS URL of the Amp plugin webhook. Axiom returns it encrypted on reads. The resource keeps the configured value in state; after an import, state holds the encrypted value until the next apply
+
+
+<a id="nestedatt--properties--chatgpt_workspace_agent"></a>
+### Nested Schema for `properties.chatgpt_workspace_agent`
+
+Read-Only:
+
+- `token` (String, Sensitive) ChatGPT access token with the Workspace Agents scope. Axiom returns it encrypted on reads. The resource keeps the configured value in state; after an import, state holds the encrypted value until the next apply
+- `trigger_id` (String) API channel trigger ID, beginning with agtch_
+
+
+<a id="nestedatt--properties--claude_code"></a>
+### Nested Schema for `properties.claude_code`
+
+Read-Only:
+
+- `routine_id` (String) Routine ID from a Claude Code API trigger
+- `token` (String, Sensitive) Bearer token for the routine. Axiom returns it encrypted on reads. The resource keeps the configured value in state; after an import, state holds the encrypted value until the next apply
+
+
+<a id="nestedatt--properties--cursor"></a>
+### Nested Schema for `properties.cursor`
+
+Read-Only:
+
+- `token` (String, Sensitive) Bearer token for the webhook. Axiom returns it encrypted on reads. The resource keeps the configured value in state; after an import, state holds the encrypted value until the next apply
+- `webhook_url` (String) Webhook URL of the Cursor automation
+
 
 <a id="nestedatt--properties--custom_webhook"></a>
 ### Nested Schema for `properties.custom_webhook`
@@ -71,6 +112,23 @@ Read-Only:
 Read-Only:
 
 - `emails` (List of String) The emails to be notified
+
+
+<a id="nestedatt--properties--incident_io"></a>
+### Nested Schema for `properties.incident_io`
+
+Read-Only:
+
+- `alert_source_config_id` (String) ID of the incident.io HTTP alert source, the last segment of its alert events URL
+- `token` (String, Sensitive) Secret token of the alert source. Axiom returns it encrypted on reads. The resource keeps the configured value in state; after an import, state holds the encrypted value until the next apply
+
+
+<a id="nestedatt--properties--jira_service_management"></a>
+### Nested Schema for `properties.jira_service_management`
+
+Read-Only:
+
+- `api_key` (String, Sensitive) API key of the Jira Service Management API integration. Axiom returns it encrypted on reads. The resource keeps the configured value in state; after an import, state holds the encrypted value until the next apply
 
 
 <a id="nestedatt--properties--opsgenie"></a>

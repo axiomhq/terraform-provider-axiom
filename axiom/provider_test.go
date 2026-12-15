@@ -1349,3 +1349,176 @@ func skipUnlessMonitorMetadataEnabled(t *testing.T, client *ax.Client, dataset s
 	}
 	_ = client.Monitors.Delete(ctx, m.ID)
 }
+
+// skipUnlessMessageTemplatesEnabled skips the test when the organization has message templates turned off.
+func skipUnlessMessageTemplatesEnabled(t *testing.T, client *ax.Client, dataset string) {
+	t.Helper()
+	ctx := context.Background()
+
+	_, err := client.Datasets.Create(ctx, ax.DatasetCreateRequest{Name: dataset})
+	if err != nil {
+		t.Fatalf("creating probe dataset: %v", err)
+	}
+	defer func() { _ = client.Datasets.Delete(ctx, dataset) }()
+
+	m, err := client.Monitors.Create(ctx, ax.MonitorCreateRequest{Monitor: ax.Monitor{
+		Name:            "message template probe",
+		Type:            ax.MonitorTypeThreshold,
+		APLQuery:        "['" + dataset + "'] | summarize count()",
+		Operator:        ax.Above,
+		Threshold:       1000,
+		Interval:        5 * time.Minute,
+		Range:           5 * time.Minute,
+		MessageTemplate: &ax.MonitorMessageTemplate{Title: "probe"},
+	}})
+	if err != nil {
+		if strings.Contains(err.Error(), "message templates are not enabled") {
+			t.Skip("message templates are not enabled for this organization")
+		}
+		t.Fatalf("creating probe monitor: %v", err)
+	}
+	_ = client.Monitors.Delete(ctx, m.ID)
+}
+
+func TestAccAxiomResources_monitor_message_template(t *testing.T) {
+	client, err := ax.NewClient()
+	assert.NoError(t, err)
+
+	dataset := "test-monitor-template-" + uuid.NewString()[:8]
+	config := func(description, extra string) string {
+		return `
+			provider "axiom" {
+				api_token = "` + os.Getenv("AXIOM_TOKEN") + `"
+				base_url  = "` + os.Getenv("AXIOM_URL") + `"
+			}
+
+			resource "axiom_dataset" "test" {
+				name        = "` + dataset + `"
+				description = "A test dataset"
+			}
+
+			resource "axiom_monitor" "templated" {
+				depends_on       = [axiom_dataset.test]
+				name             = "test templated monitor"
+				description      = "` + description + `"
+				apl_query        = "['` + dataset + `'] | summarize count()"
+				interval_minutes = 5
+				operator         = "Above"
+				range_minutes    = 5
+				threshold        = 1000
+				type             = "Threshold"
+				` + extra + `
+			}
+
+			data "axiom_monitor" "read" {
+				id = axiom_monitor.templated.id
+			}
+		`
+	}
+	withTemplate := `
+		create_annotations = true
+		message_template = {
+			title = "{{.Name}} is {{.Action}}"
+			body  = "Value **{{.Value}}** crossed {{.Threshold}}."
+		}`
+	checkAPI := func(want *ax.MonitorMessageTemplate, wantAnnotations bool) resource.TestCheckFunc {
+		return func(s *terraform.State) error {
+			m, err := client.Monitors.Get(context.Background(), s.RootModule().Resources["axiom_monitor.templated"].Primary.ID)
+			if err != nil {
+				return err
+			}
+			if fmt.Sprint(m.MessageTemplate) != fmt.Sprint(want) {
+				return fmt.Errorf("messageTemplate in Axiom is %v, expected %v", m.MessageTemplate, want)
+			}
+			if m.CreateAnnotations != wantAnnotations {
+				return fmt.Errorf("createAnnotations in Axiom is %v, expected %v", m.CreateAnnotations, wantAnnotations)
+			}
+			return nil
+		}
+	}
+	template := &ax.MonitorMessageTemplate{Title: "{{.Name}} is {{.Action}}", Body: "Value **{{.Value}}** crossed {{.Threshold}}."}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t)
+			skipUnlessMessageTemplatesEnabled(t, client, dataset+"-probe")
+		},
+		ProtoV6ProviderFactories: map[string]func() (tfprotov6.ProviderServer, error){
+			"axiom": providerserver.NewProtocol6WithError(NewAxiomProvider()),
+		},
+		CheckDestroy: testAccCheckAxiomResourcesDestroyed(client),
+		Steps: []resource.TestStep{
+			{
+				Config: config("first", withTemplate),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("axiom_monitor.templated", "message_template.title", "{{.Name}} is {{.Action}}"),
+					resource.TestCheckResourceAttr("axiom_monitor.templated", "create_annotations", "true"),
+					resource.TestCheckResourceAttr("axiom_monitor.templated", "slo_id", ""),
+					resource.TestCheckResourceAttr("data.axiom_monitor.read", "message_template.body", "Value **{{.Value}}** crossed {{.Threshold}}."),
+					resource.TestCheckResourceAttr("data.axiom_monitor.read", "create_annotations", "true"),
+					checkAPI(template, true),
+				),
+			},
+			{
+				// Another change keeps the template and annotations.
+				Config: config("second", withTemplate),
+				Check:  checkAPI(template, true),
+			},
+			{
+				ResourceName:      "axiom_monitor.templated",
+				ImportState:       true,
+				ImportStateVerify: true,
+				// Labels are only tracked when configured.
+				ImportStateVerifyIgnore: []string{"labels"},
+			},
+			{
+				// A body-only template leaves the title to the default.
+				Config: config("second", `message_template = { body = "only a body" }`),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckNoResourceAttr("axiom_monitor.templated", "message_template.title"),
+					checkAPI(&ax.MonitorMessageTemplate{Body: "only a body"}, false),
+				),
+			},
+			{
+				// Removing them from the config removes them in Axiom.
+				Config: config("second", ""),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckNoResourceAttr("axiom_monitor.templated", "message_template"),
+					resource.TestCheckResourceAttr("axiom_monitor.templated", "create_annotations", "false"),
+					checkAPI(nil, false),
+				),
+			},
+		},
+	})
+}
+
+func TestAccAxiomResources_monitor_empty_message_template(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: map[string]func() (tfprotov6.ProviderServer, error){
+			"axiom": providerserver.NewProtocol6WithError(NewAxiomProvider()),
+		},
+		Steps: []resource.TestStep{
+			{
+				Config: `
+					provider "axiom" {
+						api_token = "` + os.Getenv("AXIOM_TOKEN") + `"
+						base_url  = "` + os.Getenv("AXIOM_URL") + `"
+					}
+
+					resource "axiom_monitor" "empty_template" {
+						name             = "empty template"
+						apl_query        = "['x'] | summarize count()"
+						interval_minutes = 5
+						operator         = "Above"
+						range_minutes    = 5
+						threshold        = 1
+						type             = "Threshold"
+						message_template = {}
+					}
+				`,
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`message_template.body,message_template.title`),
+			},
+		},
+	})
+}

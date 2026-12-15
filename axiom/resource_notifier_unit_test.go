@@ -1,6 +1,8 @@
 package axiom
 
 import (
+	"context"
+	"slices"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -24,6 +26,12 @@ func TestNotifierSchemaCredentialsAreSensitive(t *testing.T) {
 		{"pagerduty", "routing_key"},
 		{"pagerduty", "token"},
 		{"custom_webhook", "headers"},
+		{"incident_io", "token"},
+		{"jira_service_management", "api_key"},
+		{"cursor", "token"},
+		{"claude_code", "token"},
+		{"chatgpt_workspace_agent", "token"},
+		{"amp", "webhook_url"},
 	} {
 		nested, ok := properties.Attributes[tc.notifier].(schema.SingleNestedAttribute)
 		if !ok {
@@ -96,5 +104,55 @@ func TestMergeNotifierStatePagerDutyKeepsRemoteValues(t *testing.T) {
 
 	if got := merged.Properties.Pagerduty.Token.ValueString(); got != "api-token" {
 		t.Fatalf("Token = %q, expected api-token", got)
+	}
+}
+
+func TestMergeNotifierStateKeepsConfiguredSecretsAxiomEncrypts(t *testing.T) {
+	cursor := func(token string) NotifierResourceModel {
+		return NotifierResourceModel{Properties: &NotifierProperties{Cursor: &CursorConfig{
+			WebhookURL: types.StringValue("https://api2.cursor.sh/automations/webhook/x"),
+			Token:      types.StringValue(token),
+		}}}
+	}
+
+	tests := []struct {
+		name, remote, source, want string
+	}{
+		{"encrypted read keeps the configured token", "encrypted:abc", "plan-token", "plan-token"},
+		{"plain read wins", "api-token", "plan-token", "api-token"},
+		{"import without a configured token keeps the read", "encrypted:abc", "", "encrypted:abc"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			merged := mergeNotifierState(cursor(tt.remote), cursor(tt.source))
+			if got := merged.Properties.Cursor.Token.ValueString(); got != tt.want {
+				t.Fatalf("Token = %q, expected %q", got, tt.want)
+			}
+		})
+	}
+
+	amp := func(url string) NotifierResourceModel {
+		return NotifierResourceModel{Properties: &NotifierProperties{Amp: &AmpConfig{WebhookURL: types.StringValue(url)}}}
+	}
+	merged := mergeNotifierState(amp("encrypted:xyz"), amp("https://example.com/hook"))
+	if got := merged.Properties.Amp.WebhookURL.ValueString(); got != "https://example.com/hook" {
+		t.Fatalf("WebhookURL = %q, expected the configured URL", got)
+	}
+}
+
+func TestNotifierSchemaChannelsMatchExactlyOneOf(t *testing.T) {
+	var r NotifierResource
+	var resp resource.SchemaResponse
+	r.Schema(context.Background(), resource.SchemaRequest{}, &resp)
+
+	properties := resp.Schema.Attributes["properties"].(schema.SingleNestedAttribute)
+	var names []string
+	for name := range properties.Attributes {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	want := slices.Sorted(slices.Values(notifierChannels))
+	if !slices.Equal(names, want) {
+		t.Fatalf("properties attributes %v, notifierChannels %v", names, want)
 	}
 }
