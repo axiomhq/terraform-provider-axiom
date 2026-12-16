@@ -70,34 +70,43 @@ type MonitorResource struct {
 
 // MonitorResourceModel describes the resource data model.
 type MonitorResourceModel struct {
-	Labels                       types.Set     `tfsdk:"labels"`
-	Name                         types.String  `tfsdk:"name"`
-	Description                  types.String  `tfsdk:"description"`
-	ID                           types.String  `tfsdk:"id"`
-	AlertOnNoData                types.Bool    `tfsdk:"alert_on_no_data"`
-	NotifyByGroup                types.Bool    `tfsdk:"notify_by_group"`
-	APLQuery                     types.String  `tfsdk:"apl_query"`
-	MPLQuery                     types.String  `tfsdk:"mpl_query"`
-	DisabledUntil                types.String  `tfsdk:"disabled_until"`
-	IntervalMinutes              types.Int64   `tfsdk:"interval_minutes"`
-	NotifierIds                  types.List    `tfsdk:"notifier_ids"`
-	Operator                     types.String  `tfsdk:"operator"`
-	RangeMinutes                 types.Int64   `tfsdk:"range_minutes"`
-	Threshold                    types.Float64 `tfsdk:"threshold"`
-	Thresholds                   types.Set     `tfsdk:"thresholds"`
-	Resolvable                   types.Bool    `tfsdk:"resolvable"`
-	Delay                        types.Int64   `tfsdk:"delay"`
-	NotifyEveryRun               types.Bool    `tfsdk:"notify_every_run"`
-	SkipResolved                 types.Bool    `tfsdk:"skip_resolved"`
-	IncludeChart                 types.Bool    `tfsdk:"include_chart"`
-	Tolerance                    types.Float64 `tfsdk:"tolerance"`
-	TriggerFromNRuns             types.Int64   `tfsdk:"trigger_from_n_runs"`
-	TriggerAfterNPositiveResults types.Int64   `tfsdk:"trigger_after_n_positive_results"`
-	CompareDays                  types.Int64   `tfsdk:"compare_days"`
-	Metadata                     types.Map     `tfsdk:"metadata"`
-	Type                         types.String  `tfsdk:"type"`
-	CreatedBy                    types.String  `tfsdk:"created_by"`
-	CreatedAt                    types.String  `tfsdk:"created_at"`
+	Labels                       types.Set                    `tfsdk:"labels"`
+	Name                         types.String                 `tfsdk:"name"`
+	Description                  types.String                 `tfsdk:"description"`
+	ID                           types.String                 `tfsdk:"id"`
+	AlertOnNoData                types.Bool                   `tfsdk:"alert_on_no_data"`
+	NotifyByGroup                types.Bool                   `tfsdk:"notify_by_group"`
+	APLQuery                     types.String                 `tfsdk:"apl_query"`
+	MPLQuery                     types.String                 `tfsdk:"mpl_query"`
+	DisabledUntil                types.String                 `tfsdk:"disabled_until"`
+	IntervalMinutes              types.Int64                  `tfsdk:"interval_minutes"`
+	NotifierIds                  types.List                   `tfsdk:"notifier_ids"`
+	Operator                     types.String                 `tfsdk:"operator"`
+	RangeMinutes                 types.Int64                  `tfsdk:"range_minutes"`
+	Threshold                    types.Float64                `tfsdk:"threshold"`
+	Thresholds                   types.Set                    `tfsdk:"thresholds"`
+	Resolvable                   types.Bool                   `tfsdk:"resolvable"`
+	Delay                        types.Int64                  `tfsdk:"delay"`
+	NotifyEveryRun               types.Bool                   `tfsdk:"notify_every_run"`
+	SkipResolved                 types.Bool                   `tfsdk:"skip_resolved"`
+	IncludeChart                 types.Bool                   `tfsdk:"include_chart"`
+	CreateAnnotations            types.Bool                   `tfsdk:"create_annotations"`
+	MessageTemplate              *MonitorMessageTemplateModel `tfsdk:"message_template"`
+	SLOID                        types.String                 `tfsdk:"slo_id"`
+	Tolerance                    types.Float64                `tfsdk:"tolerance"`
+	TriggerFromNRuns             types.Int64                  `tfsdk:"trigger_from_n_runs"`
+	TriggerAfterNPositiveResults types.Int64                  `tfsdk:"trigger_after_n_positive_results"`
+	CompareDays                  types.Int64                  `tfsdk:"compare_days"`
+	Type                         types.String                 `tfsdk:"type"`
+	CreatedBy                    types.String                 `tfsdk:"created_by"`
+	CreatedAt                    types.String                 `tfsdk:"created_at"`
+	Metadata                     types.Map                    `tfsdk:"metadata"`
+}
+
+// MonitorMessageTemplateModel describes the message_template attribute.
+type MonitorMessageTemplateModel struct {
+	Title types.String `tfsdk:"title"`
+	Body  types.String `tfsdk:"body"`
 }
 
 func (r *MonitorResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -281,6 +290,39 @@ func (r *MonitorResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Optional: true,
 				Computed: true,
 				Default:  booldefault.StaticBool(false),
+			},
+			"create_annotations": schema.BoolAttribute{
+				MarkdownDescription: "Whether to create an annotation on the monitor's datasets when it triggers and resolves. Annotations are only created when they are enabled for the organization",
+				Optional:            true,
+				Computed:            true,
+				Default:             booldefault.StaticBool(false),
+			},
+			"message_template": schema.SingleNestedAttribute{
+				MarkdownDescription: "Go templates that replace the title and body of the monitor's notifications. " +
+					"Omit to use the default messages. Setting a template must be enabled for the organization",
+				Optional: true,
+				Attributes: map[string]schema.Attribute{
+					"title": schema.StringAttribute{
+						MarkdownDescription: "Template of the message title, as plain text. Omit to keep the default title",
+						Optional:            true,
+						Validators: []validator.String{
+							stringvalidator.LengthAtLeast(1),
+							stringvalidator.AtLeastOneOf(path.MatchRoot("message_template").AtName("body")),
+						},
+					},
+					"body": schema.StringAttribute{
+						MarkdownDescription: "Template of the message body, as Markdown. Omit to keep the default body",
+						Optional:            true,
+						Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
+					},
+				},
+			},
+			"slo_id": schema.StringAttribute{
+				MarkdownDescription: "ID of the SLO that owns the monitor as one of its alerts. Empty for other monitors",
+				Computed:            true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"created_by": schema.StringAttribute{
 				MarkdownDescription: "The ID of the user who created the monitor",
@@ -661,6 +703,16 @@ func extractMonitorResourceModel(ctx context.Context, plan MonitorResourceModel)
 		return nil, diags
 	}
 
+	if t := plan.MessageTemplate; t != nil {
+		// Values unknown at plan time skip the schema validators.
+		if t.Title.ValueString() == "" && t.Body.ValueString() == "" ||
+			!t.Title.IsNull() && t.Title.ValueString() == "" ||
+			!t.Body.IsNull() && t.Body.ValueString() == "" {
+			diags.AddError("Invalid message_template", "message_template needs a non-empty title or body, and neither may be an empty string")
+			return nil, diags
+		}
+	}
+
 	aplQuery := ""
 	if !plan.APLQuery.IsNull() && !plan.APLQuery.IsUnknown() {
 		aplQuery = plan.APLQuery.ValueString()
@@ -699,6 +751,8 @@ func extractMonitorResourceModel(ctx context.Context, plan MonitorResourceModel)
 		NotifyEveryRun:               plan.NotifyEveryRun.ValueBool(),
 		SkipResolved:                 plan.SkipResolved.ValueBool(),
 		IncludeChart:                 plan.IncludeChart.ValueBool(),
+		CreateAnnotations:            plan.CreateAnnotations.ValueBool(),
+		MessageTemplate:              extractMessageTemplate(plan.MessageTemplate),
 		Tolerance:                    plan.Tolerance.ValueFloat64(),
 		TriggerFromNRuns:             plan.TriggerFromNRuns.ValueInt64(),
 		TriggerAfterNPositiveResults: plan.TriggerAfterNPositiveResults.ValueInt64(),
@@ -811,6 +865,9 @@ func flattenMonitor(monitor *axiom.Monitor, currentState *MonitorResourceModel) 
 		NotifyEveryRun:               types.BoolValue(monitor.NotifyEveryRun),
 		SkipResolved:                 types.BoolValue(monitor.SkipResolved),
 		IncludeChart:                 types.BoolValue(monitor.IncludeChart),
+		CreateAnnotations:            types.BoolValue(monitor.CreateAnnotations),
+		MessageTemplate:              flattenMessageTemplate(monitor.MessageTemplate),
+		SLOID:                        types.StringValue(monitor.SLOID),
 		Tolerance:                    types.Float64Value(monitor.Tolerance),
 		TriggerFromNRuns:             types.Int64Value(monitor.TriggerFromNRuns),
 		TriggerAfterNPositiveResults: types.Int64Value(monitor.TriggerAfterNPositiveResults),
@@ -820,6 +877,33 @@ func flattenMonitor(monitor *axiom.Monitor, currentState *MonitorResourceModel) 
 		CreatedBy:                    types.StringValue(monitor.CreatedBy),
 		CreatedAt:                    types.StringValue(monitor.CreatedAt.Format(time.RFC3339)),
 	}
+}
+
+func extractMessageTemplate(t *MonitorMessageTemplateModel) *axiom.MonitorMessageTemplate {
+	if t == nil {
+		return nil
+	}
+	return &axiom.MonitorMessageTemplate{
+		Title: t.Title.ValueString(),
+		Body:  t.Body.ValueString(),
+	}
+}
+
+func flattenMessageTemplate(t *axiom.MonitorMessageTemplate) *MonitorMessageTemplateModel {
+	if t == nil || (t.Title == "" && t.Body == "") {
+		return nil
+	}
+	m := &MonitorMessageTemplateModel{
+		Title: types.StringNull(),
+		Body:  types.StringNull(),
+	}
+	if t.Title != "" {
+		m.Title = types.StringValue(t.Title)
+	}
+	if t.Body != "" {
+		m.Body = types.StringValue(t.Body)
+	}
+	return m
 }
 
 func validateMonitor(plan MonitorResourceModel) diag.Diagnostics {

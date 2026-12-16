@@ -3,6 +3,7 @@ package axiom
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/stretchr/testify/require"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -609,4 +610,46 @@ func TestMonitorMetadata(t *testing.T) {
 		state = flattenMonitor(&axiom.Monitor{Type: axiom.MonitorTypeMatchEvent, Metadata: map[string]string{"team": "atlas"}}, nil)
 		assert.Equal(t, types.MapValueMust(types.StringType, map[string]attr.Value{"team": types.StringValue("atlas")}), state.Metadata)
 	})
+}
+
+func TestMessageTemplate_RoundTrip(t *testing.T) {
+	t.Parallel()
+
+	assert.Nil(t, extractMessageTemplate(nil), "no message_template sends none, which removes a stored template")
+	assert.Nil(t, flattenMessageTemplate(nil))
+	assert.Nil(t, flattenMessageTemplate(&axiom.MonitorMessageTemplate{}))
+
+	// A body-only template reads back with a null title, matching a config that leaves title out.
+	got := flattenMessageTemplate(&axiom.MonitorMessageTemplate{Body: "**{{.Value}}**"})
+	assert.Equal(t, &MonitorMessageTemplateModel{Title: types.StringNull(), Body: types.StringValue("**{{.Value}}**")}, got)
+	assert.Equal(t, &axiom.MonitorMessageTemplate{Body: "**{{.Value}}**"}, extractMessageTemplate(got))
+}
+
+func TestExtractMonitor_RejectsEmptyMessageTemplate(t *testing.T) {
+	t.Parallel()
+
+	base := MonitorResourceModel{
+		Type:            types.StringValue("Threshold"),
+		APLQuery:        types.StringValue("['events'] | summarize count()"),
+		IntervalMinutes: types.Int64Value(5),
+		RangeMinutes:    types.Int64Value(5),
+		Threshold:       types.Float64Value(1),
+		Operator:        types.StringValue("Above"),
+	}
+	for name, tmpl := range map[string]*MonitorMessageTemplateModel{
+		"both empty": {Title: types.StringValue(""), Body: types.StringNull()},
+		"empty body": {Title: types.StringValue("t"), Body: types.StringValue("")},
+		"both null":  {Title: types.StringNull(), Body: types.StringNull()},
+	} {
+		plan := base
+		plan.MessageTemplate = tmpl
+		_, diags := extractMonitorResourceModel(t.Context(), plan)
+		assert.True(t, diags.HasError(), name)
+	}
+
+	plan := base
+	plan.MessageTemplate = &MonitorMessageTemplateModel{Title: types.StringNull(), Body: types.StringValue("b")}
+	m, diags := extractMonitorResourceModel(t.Context(), plan)
+	require.False(t, diags.HasError(), "%v", diags)
+	assert.Equal(t, &axiom.MonitorMessageTemplate{Body: "b"}, m.MessageTemplate)
 }

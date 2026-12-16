@@ -3,8 +3,11 @@ package axiom
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -42,14 +45,90 @@ type NotifierResourceModel struct {
 }
 
 type NotifierProperties struct {
-	Discord        *DiscordConfig        `tfsdk:"discord"`
-	DiscordWebhook *DiscordWebhookConfig `tfsdk:"discord_webhook"`
-	Email          *EmailConfig          `tfsdk:"email"`
-	Opsgenie       *OpsGenieConfig       `tfsdk:"opsgenie"`
-	Pagerduty      *PagerDutyConfig      `tfsdk:"pagerduty"`
-	Slack          *SlackConfig          `tfsdk:"slack"`
-	Webhook        *WebhookConfig        `tfsdk:"webhook"`
-	CustomWebhook  *CustomWebhookConfig  `tfsdk:"custom_webhook"`
+	Discord               *DiscordConfig               `tfsdk:"discord"`
+	DiscordWebhook        *DiscordWebhookConfig        `tfsdk:"discord_webhook"`
+	Email                 *EmailConfig                 `tfsdk:"email"`
+	Opsgenie              *OpsGenieConfig              `tfsdk:"opsgenie"`
+	Pagerduty             *PagerDutyConfig             `tfsdk:"pagerduty"`
+	Slack                 *SlackConfig                 `tfsdk:"slack"`
+	Webhook               *WebhookConfig               `tfsdk:"webhook"`
+	CustomWebhook         *CustomWebhookConfig         `tfsdk:"custom_webhook"`
+	IncidentIO            *IncidentIOConfig            `tfsdk:"incident_io"`
+	JiraServiceManagement *JiraServiceManagementConfig `tfsdk:"jira_service_management"`
+	Cursor                *CursorConfig                `tfsdk:"cursor"`
+	ClaudeCode            *ClaudeCodeConfig            `tfsdk:"claude_code"`
+	ChatGPTWorkspaceAgent *ChatGPTWorkspaceAgentConfig `tfsdk:"chatgpt_workspace_agent"`
+	Amp                   *AmpConfig                   `tfsdk:"amp"`
+}
+
+type IncidentIOConfig struct {
+	AlertSourceConfigID types.String `tfsdk:"alert_source_config_id"`
+	Token               types.String `tfsdk:"token"`
+}
+
+type JiraServiceManagementConfig struct {
+	APIKey types.String `tfsdk:"api_key"`
+}
+
+type CursorConfig struct {
+	WebhookURL types.String `tfsdk:"webhook_url"`
+	Token      types.String `tfsdk:"token"`
+}
+
+type ClaudeCodeConfig struct {
+	RoutineID types.String `tfsdk:"routine_id"`
+	Token     types.String `tfsdk:"token"`
+}
+
+type ChatGPTWorkspaceAgentConfig struct {
+	TriggerID types.String `tfsdk:"trigger_id"`
+	Token     types.String `tfsdk:"token"`
+}
+
+type AmpConfig struct {
+	WebhookURL types.String `tfsdk:"webhook_url"`
+}
+
+// notifierChannels are the attributes of properties, of which a notifier sets exactly one.
+var notifierChannels = []string{
+	"slack", "discord", "discord_webhook", "email", "opsgenie", "pagerduty", "webhook", "custom_webhook",
+	"incident_io", "jira_service_management", "cursor", "claude_code", "chatgpt_workspace_agent", "amp",
+}
+
+func exactlyOneChannel(channel string) validator.Object {
+	var others []path.Expression
+	for _, c := range notifierChannels {
+		if c != channel {
+			others = append(others, path.MatchRelative().AtParent().AtName(c))
+		}
+	}
+	return objectvalidator.ExactlyOneOf(others...)
+}
+
+// secretChannelAttribute is a channel whose attributes are all required strings; Axiom returns the sensitive ones encrypted.
+func secretChannelAttribute(channel, description string, attrs map[string]string, sensitive ...string) schema.SingleNestedAttribute {
+	attributes := make(map[string]schema.Attribute, len(attrs))
+	for name, desc := range attrs {
+		attributes[name] = schema.StringAttribute{
+			MarkdownDescription: desc,
+			Required:            true,
+			Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
+		}
+		if slices.Contains(sensitive, name) {
+			attributes[name] = schema.StringAttribute{
+				MarkdownDescription: desc + ". Axiom returns it encrypted on reads. The resource keeps the configured value in state; after an import, state holds the encrypted value until the next apply",
+				Required:            true,
+				Sensitive:           true,
+				Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
+			}
+		}
+	}
+	return schema.SingleNestedAttribute{
+		MarkdownDescription: description,
+		Attributes:          attributes,
+		Optional:            true,
+		Validators:          []validator.Object{exactlyOneChannel(channel)},
+	}
 }
 
 type SlackConfig struct {
@@ -122,15 +201,7 @@ func (r *NotifierResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 						},
 						Optional: true,
 						Validators: []validator.Object{
-							objectvalidator.ExactlyOneOf(
-								path.MatchRelative().AtParent().AtName("discord"),
-								path.MatchRelative().AtParent().AtName("discord_webhook"),
-								path.MatchRelative().AtParent().AtName("email"),
-								path.MatchRelative().AtParent().AtName("opsgenie"),
-								path.MatchRelative().AtParent().AtName("pagerduty"),
-								path.MatchRelative().AtParent().AtName("webhook"),
-								path.MatchRelative().AtParent().AtName("custom_webhook"),
-							),
+							exactlyOneChannel("slack"),
 						},
 					},
 					"discord": schema.SingleNestedAttribute{
@@ -147,15 +218,7 @@ func (r *NotifierResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 						},
 						Optional: true,
 						Validators: []validator.Object{
-							objectvalidator.ExactlyOneOf(
-								path.MatchRelative().AtParent().AtName("slack"),
-								path.MatchRelative().AtParent().AtName("discord_webhook"),
-								path.MatchRelative().AtParent().AtName("email"),
-								path.MatchRelative().AtParent().AtName("opsgenie"),
-								path.MatchRelative().AtParent().AtName("pagerduty"),
-								path.MatchRelative().AtParent().AtName("webhook"),
-								path.MatchRelative().AtParent().AtName("custom_webhook"),
-							),
+							exactlyOneChannel("discord"),
 						},
 					},
 					"discord_webhook": schema.SingleNestedAttribute{
@@ -168,15 +231,7 @@ func (r *NotifierResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 						},
 						Optional: true,
 						Validators: []validator.Object{
-							objectvalidator.ExactlyOneOf(
-								path.MatchRelative().AtParent().AtName("slack"),
-								path.MatchRelative().AtParent().AtName("discord"),
-								path.MatchRelative().AtParent().AtName("email"),
-								path.MatchRelative().AtParent().AtName("opsgenie"),
-								path.MatchRelative().AtParent().AtName("pagerduty"),
-								path.MatchRelative().AtParent().AtName("webhook"),
-								path.MatchRelative().AtParent().AtName("custom_webhook"),
-							),
+							exactlyOneChannel("discord_webhook"),
 						},
 					},
 					"email": schema.SingleNestedAttribute{
@@ -189,15 +244,7 @@ func (r *NotifierResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 						},
 						Optional: true,
 						Validators: []validator.Object{
-							objectvalidator.ExactlyOneOf(
-								path.MatchRelative().AtParent().AtName("slack"),
-								path.MatchRelative().AtParent().AtName("discord"),
-								path.MatchRelative().AtParent().AtName("discord_webhook"),
-								path.MatchRelative().AtParent().AtName("opsgenie"),
-								path.MatchRelative().AtParent().AtName("pagerduty"),
-								path.MatchRelative().AtParent().AtName("webhook"),
-								path.MatchRelative().AtParent().AtName("custom_webhook"),
-							),
+							exactlyOneChannel("email"),
 						},
 					},
 					"opsgenie": schema.SingleNestedAttribute{
@@ -214,15 +261,7 @@ func (r *NotifierResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 						},
 						Optional: true,
 						Validators: []validator.Object{
-							objectvalidator.ExactlyOneOf(
-								path.MatchRelative().AtParent().AtName("slack"),
-								path.MatchRelative().AtParent().AtName("discord"),
-								path.MatchRelative().AtParent().AtName("discord_webhook"),
-								path.MatchRelative().AtParent().AtName("email"),
-								path.MatchRelative().AtParent().AtName("pagerduty"),
-								path.MatchRelative().AtParent().AtName("webhook"),
-								path.MatchRelative().AtParent().AtName("custom_webhook"),
-							),
+							exactlyOneChannel("opsgenie"),
 						},
 					},
 					"pagerduty": schema.SingleNestedAttribute{
@@ -241,15 +280,7 @@ func (r *NotifierResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 						},
 						Optional: true,
 						Validators: []validator.Object{
-							objectvalidator.ExactlyOneOf(
-								path.MatchRelative().AtParent().AtName("slack"),
-								path.MatchRelative().AtParent().AtName("discord"),
-								path.MatchRelative().AtParent().AtName("discord_webhook"),
-								path.MatchRelative().AtParent().AtName("email"),
-								path.MatchRelative().AtParent().AtName("opsgenie"),
-								path.MatchRelative().AtParent().AtName("webhook"),
-								path.MatchRelative().AtParent().AtName("custom_webhook"),
-							),
+							exactlyOneChannel("pagerduty"),
 						},
 					},
 					"webhook": schema.SingleNestedAttribute{
@@ -261,15 +292,7 @@ func (r *NotifierResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 						},
 						Optional: true,
 						Validators: []validator.Object{
-							objectvalidator.ExactlyOneOf(
-								path.MatchRelative().AtParent().AtName("slack"),
-								path.MatchRelative().AtParent().AtName("discord"),
-								path.MatchRelative().AtParent().AtName("discord_webhook"),
-								path.MatchRelative().AtParent().AtName("email"),
-								path.MatchRelative().AtParent().AtName("opsgenie"),
-								path.MatchRelative().AtParent().AtName("pagerduty"),
-								path.MatchRelative().AtParent().AtName("custom_webhook"),
-							),
+							exactlyOneChannel("webhook"),
 						},
 					},
 					"custom_webhook": schema.SingleNestedAttribute{
@@ -291,17 +314,31 @@ func (r *NotifierResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 						},
 						Optional: true,
 						Validators: []validator.Object{
-							objectvalidator.ExactlyOneOf(
-								path.MatchRelative().AtParent().AtName("slack"),
-								path.MatchRelative().AtParent().AtName("discord"),
-								path.MatchRelative().AtParent().AtName("discord_webhook"),
-								path.MatchRelative().AtParent().AtName("email"),
-								path.MatchRelative().AtParent().AtName("opsgenie"),
-								path.MatchRelative().AtParent().AtName("pagerduty"),
-								path.MatchRelative().AtParent().AtName("webhook"),
-							),
+							exactlyOneChannel("custom_webhook"),
 						},
 					},
+					"incident_io": secretChannelAttribute("incident_io", "incident.io alerts through an HTTP alert source", map[string]string{
+						"alert_source_config_id": "ID of the incident.io HTTP alert source, the last segment of its alert events URL",
+						"token":                  "Secret token of the alert source",
+					}, "token"),
+					"jira_service_management": secretChannelAttribute("jira_service_management", "Jira Service Management alerts through an API integration", map[string]string{
+						"api_key": "API key of the Jira Service Management API integration",
+					}, "api_key"),
+					"cursor": secretChannelAttribute("cursor", "A Cursor automation webhook", map[string]string{
+						"webhook_url": "Webhook URL of the Cursor automation",
+						"token":       "Bearer token for the webhook",
+					}, "token"),
+					"claude_code": secretChannelAttribute("claude_code", "A Claude Code routine", map[string]string{
+						"routine_id": "Routine ID from a Claude Code API trigger",
+						"token":      "Bearer token for the routine",
+					}, "token"),
+					"chatgpt_workspace_agent": secretChannelAttribute("chatgpt_workspace_agent", "A published ChatGPT workspace agent API channel", map[string]string{
+						"trigger_id": "API channel trigger ID, beginning with agtch_",
+						"token":      "ChatGPT access token with the Workspace Agents scope",
+					}, "token"),
+					"amp": secretChannelAttribute("amp", "An Amp plugin webhook", map[string]string{
+						"webhook_url": "Secret HTTPS URL of the Amp plugin webhook",
+					}, "webhook_url"),
 				},
 			},
 		},
@@ -486,6 +523,34 @@ func extractNotifier(ctx context.Context, plan NotifierResourceModel) (*axiom.No
 			Headers: headers,
 			Body:    plan.Properties.CustomWebhook.Body.ValueString(),
 		}
+	case plan.Properties.IncidentIO != nil:
+		notifier.Properties.IncidentIO = &axiom.IncidentIOConfig{
+			AlertSourceConfigID: plan.Properties.IncidentIO.AlertSourceConfigID.ValueString(),
+			Token:               plan.Properties.IncidentIO.Token.ValueString(),
+		}
+	case plan.Properties.JiraServiceManagement != nil:
+		notifier.Properties.JiraServiceManagement = &axiom.JiraServiceManagementConfig{
+			APIKey: plan.Properties.JiraServiceManagement.APIKey.ValueString(),
+		}
+	case plan.Properties.Cursor != nil:
+		notifier.Properties.Cursor = &axiom.CursorConfig{
+			WebhookURL: plan.Properties.Cursor.WebhookURL.ValueString(),
+			Token:      plan.Properties.Cursor.Token.ValueString(),
+		}
+	case plan.Properties.ClaudeCode != nil:
+		notifier.Properties.ClaudeCode = &axiom.ClaudeCodeConfig{
+			RoutineID: plan.Properties.ClaudeCode.RoutineID.ValueString(),
+			Token:     plan.Properties.ClaudeCode.Token.ValueString(),
+		}
+	case plan.Properties.ChatGPTWorkspaceAgent != nil:
+		notifier.Properties.ChatGPTWorkspaceAgent = &axiom.ChatGPTWorkspaceAgentConfig{
+			TriggerID: plan.Properties.ChatGPTWorkspaceAgent.TriggerID.ValueString(),
+			Token:     plan.Properties.ChatGPTWorkspaceAgent.Token.ValueString(),
+		}
+	case plan.Properties.Amp != nil:
+		notifier.Properties.Amp = &axiom.AmpConfig{
+			WebhookURL: plan.Properties.Amp.WebhookURL.ValueString(),
+		}
 	}
 
 	return &notifier, diags
@@ -504,6 +569,26 @@ func mergeNotifierState(remote NotifierResourceModel, source NotifierResourceMod
 		return remote
 	}
 
+	rp, sp := remote.Properties, source.Properties
+	if rp.IncidentIO != nil && sp.IncidentIO != nil {
+		keepEncryptedSecret(&rp.IncidentIO.Token, sp.IncidentIO.Token)
+	}
+	if rp.JiraServiceManagement != nil && sp.JiraServiceManagement != nil {
+		keepEncryptedSecret(&rp.JiraServiceManagement.APIKey, sp.JiraServiceManagement.APIKey)
+	}
+	if rp.Cursor != nil && sp.Cursor != nil {
+		keepEncryptedSecret(&rp.Cursor.Token, sp.Cursor.Token)
+	}
+	if rp.ClaudeCode != nil && sp.ClaudeCode != nil {
+		keepEncryptedSecret(&rp.ClaudeCode.Token, sp.ClaudeCode.Token)
+	}
+	if rp.ChatGPTWorkspaceAgent != nil && sp.ChatGPTWorkspaceAgent != nil {
+		keepEncryptedSecret(&rp.ChatGPTWorkspaceAgent.Token, sp.ChatGPTWorkspaceAgent.Token)
+	}
+	if rp.Amp != nil && sp.Amp != nil {
+		keepEncryptedSecret(&rp.Amp.WebhookURL, sp.Amp.WebhookURL)
+	}
+
 	if remote.Properties.Pagerduty == nil || source.Properties.Pagerduty == nil {
 		return remote
 	}
@@ -517,6 +602,13 @@ func mergeNotifierState(remote NotifierResourceModel, source NotifierResourceMod
 	}
 
 	return remote
+}
+
+// keepEncryptedSecret keeps the configured secret, as Axiom only returns it encrypted.
+func keepEncryptedSecret(remote *types.String, source types.String) {
+	if strings.HasPrefix(remote.ValueString(), "encrypted:") && source.ValueString() != "" {
+		*remote = source
+	}
 }
 
 func buildNotifierProperties(properties axiom.NotifierProperties) *NotifierProperties {
@@ -570,6 +662,40 @@ func buildNotifierProperties(properties axiom.NotifierProperties) *NotifierPrope
 			URL:     types.StringValue(properties.CustomWebhook.URL),
 			Headers: headers,
 			Body:    types.StringValue(properties.CustomWebhook.Body),
+		}
+	}
+	if p := properties.IncidentIO; p != nil {
+		notifierProperties.IncidentIO = &IncidentIOConfig{
+			AlertSourceConfigID: types.StringValue(p.AlertSourceConfigID),
+			Token:               types.StringValue(p.Token),
+		}
+	}
+	if p := properties.JiraServiceManagement; p != nil {
+		notifierProperties.JiraServiceManagement = &JiraServiceManagementConfig{
+			APIKey: types.StringValue(p.APIKey),
+		}
+	}
+	if p := properties.Cursor; p != nil {
+		notifierProperties.Cursor = &CursorConfig{
+			WebhookURL: types.StringValue(p.WebhookURL),
+			Token:      types.StringValue(p.Token),
+		}
+	}
+	if p := properties.ClaudeCode; p != nil {
+		notifierProperties.ClaudeCode = &ClaudeCodeConfig{
+			RoutineID: types.StringValue(p.RoutineID),
+			Token:     types.StringValue(p.Token),
+		}
+	}
+	if p := properties.ChatGPTWorkspaceAgent; p != nil {
+		notifierProperties.ChatGPTWorkspaceAgent = &ChatGPTWorkspaceAgentConfig{
+			TriggerID: types.StringValue(p.TriggerID),
+			Token:     types.StringValue(p.Token),
+		}
+	}
+	if p := properties.Amp; p != nil {
+		notifierProperties.Amp = &AmpConfig{
+			WebhookURL: types.StringValue(p.WebhookURL),
 		}
 	}
 	return &notifierProperties
