@@ -177,6 +177,8 @@ func TestAccAxiomResources_resolvable(t *testing.T) {
 	client, err := ax.NewClient()
 	assert.NoError(t, err)
 
+	datasetName := "new-dataset-resolvable-" + uuid.NewString()
+
 	config := func(includeChart string) string {
 		return `
 					provider "axiom" {
@@ -185,7 +187,7 @@ func TestAccAxiomResources_resolvable(t *testing.T) {
 					}
 
 					resource "axiom_dataset" "test" {
-						name        = "new-dataset"
+						name        = "` + datasetName + `"
 						description = "A test dataset"
 					}
 
@@ -195,7 +197,7 @@ func TestAccAxiomResources_resolvable(t *testing.T) {
 						name             = "test monitor"
 						description      = "new_monitor updated"
 						apl_query        = <<EOT
-							['new-dataset']
+							['` + datasetName + `']
 							| summarize count()
 							EOT
 						interval_minutes = 5
@@ -516,6 +518,8 @@ func TestAccAxiomResources_dataset_retention(t *testing.T) {
 	client, err := ax.NewClient()
 	assert.NoError(t, err)
 
+	datasetName := "new-dataset-retention-" + uuid.NewString()
+
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: map[string]func() (tfprotov6.ProviderServer, error){
 			"axiom": providerserver.NewProtocol6WithError(NewAxiomProvider()),
@@ -531,12 +535,12 @@ func TestAccAxiomResources_dataset_retention(t *testing.T) {
 					}
 
 					resource "axiom_dataset" "test" {
-						name        = "new-dataset"
+						name        = "` + datasetName + `"
 						description = "A test dataset"
 					}
 				`,
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("axiom_dataset.test", "id", "new-dataset"),
+					resource.TestCheckResourceAttr("axiom_dataset.test", "id", datasetName),
 					resource.TestCheckResourceAttr("axiom_dataset.test", "description", "A test dataset"),
 					resource.TestCheckResourceAttr("axiom_dataset.test", "use_retention_period", "false"),
 					resource.TestCheckResourceAttr("axiom_dataset.test", "retention_days", "0"),
@@ -551,13 +555,13 @@ func TestAccAxiomResources_dataset_retention(t *testing.T) {
 					}
 
 					resource "axiom_dataset" "test" {
-						name        = "new-dataset"
+						name        = "` + datasetName + `"
 						use_retention_period = true
 						retention_days = 30
 					}
 				`,
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("axiom_dataset.test", "id", "new-dataset"),
+					resource.TestCheckResourceAttr("axiom_dataset.test", "id", datasetName),
 					resource.TestCheckResourceAttr("axiom_dataset.test", "description", "A test dataset"),
 					resource.TestCheckResourceAttr("axiom_dataset.test", "use_retention_period", "true"),
 					resource.TestCheckResourceAttr("axiom_dataset.test", "retention_days", "30"),
@@ -572,12 +576,12 @@ func TestAccAxiomResources_dataset_retention(t *testing.T) {
 					}
 
 					resource "axiom_dataset" "test" {
-						name        = "new-dataset"
+						name        = "` + datasetName + `"
 						description = "Updated description for a test dataset to check retention period settings"
 					}
 				`,
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("axiom_dataset.test", "id", "new-dataset"),
+					resource.TestCheckResourceAttr("axiom_dataset.test", "id", datasetName),
 					resource.TestCheckResourceAttr("axiom_dataset.test", "description", "Updated description for a test dataset to check retention period settings"),
 					resource.TestCheckResourceAttr("axiom_dataset.test", "use_retention_period", "true"),
 					resource.TestCheckResourceAttr("axiom_dataset.test", "retention_days", "30"),
@@ -592,7 +596,7 @@ func TestAccAxiomResources_dataset_retention(t *testing.T) {
 					}
 
 					resource "axiom_dataset" "test" {
-						name        = "new-dataset"
+						name        = "` + datasetName + `"
 						retention_days = 0
 					}
 				`,
