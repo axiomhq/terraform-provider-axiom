@@ -77,6 +77,7 @@ resource "axiom_monitor" "anomaly_levels" {
 - `include_chart` (Boolean) Whether to include a query chart in triggered notifications. This only has an effect on threshold monitors
 - `interval_minutes` (Number) How often the monitor should run
 - `labels` (Set of String) Set of existing Axiom label IDs assigned to this resource. Omit to leave assignments unchanged; use an empty set to clear all assignments.
+- `metadata` (Map of String) Key-value pairs that notifications carry, such as team or severity. Custom webhook and message templates read them with `{{index .Metadata "team"}}`, and incident.io, PagerDuty, Opsgenie and Jira Service Management alerts include them. A value that contains `{{` is a template with the message template variables except `.Metadata`. At most 20 keys of 1 to 64 letters, digits, `_`, `.` or `-`, with values of at most 1024 bytes. Keys that notifiers set themselves are reserved: `monitor_id`, `monitor_name`, `description`, `labels`, `group`, `groups`, `value`, `level`, `body`, `Labels`, `Group` and keys starting with `group.`. Adding or changing metadata must be enabled for the organization. Omit to leave the monitor's metadata unchanged; use an empty map to remove it.
 - `mpl_query` (String) The MPL query used inside the monitor (mutually exclusive with apl_query)
 - `notifier_ids` (List of String) A list of notifier id's to be used when this monitor triggers
 - `notify_by_group` (Boolean) If the monitor should track non-time groups separately

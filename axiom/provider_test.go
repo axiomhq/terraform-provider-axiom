@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
@@ -1232,4 +1233,119 @@ resource "axiom_token" "dataset_token" {
   }
 }
 `
+}
+
+func TestAccAxiomResources_monitor_metadata(t *testing.T) {
+	client, err := ax.NewClient()
+	assert.NoError(t, err)
+
+	dataset := "test-monitor-metadata-" + uuid.NewString()[:8]
+	config := func(description, metadata string) string {
+		return `
+			provider "axiom" {
+				api_token = "` + os.Getenv("AXIOM_TOKEN") + `"
+				base_url  = "` + os.Getenv("AXIOM_URL") + `"
+			}
+
+			resource "axiom_dataset" "test" {
+				name = "` + dataset + `"
+			}
+
+			resource "axiom_monitor" "metadata" {
+				depends_on       = [axiom_dataset.test]
+				name             = "test metadata monitor"
+				description      = "` + description + `"
+				apl_query        = "['` + dataset + `'] | summarize count()"
+				interval_minutes = 5
+				operator         = "Above"
+				range_minutes    = 5
+				threshold        = 1000
+				type             = "Threshold"
+				` + metadata + `
+			}
+		`
+	}
+	checkAPI := func(want map[string]string) resource.TestCheckFunc {
+		return func(s *terraform.State) error {
+			m, err := client.Monitors.Get(context.Background(), s.RootModule().Resources["axiom_monitor.metadata"].Primary.ID)
+			if err != nil {
+				return err
+			}
+			if fmt.Sprint(m.Metadata) != fmt.Sprint(want) {
+				return fmt.Errorf("metadata in Axiom is %v, expected %v", m.Metadata, want)
+			}
+			return nil
+		}
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck: func() {
+			testAccPreCheck(t)
+			skipUnlessMonitorMetadataEnabled(t, client, dataset+"-probe")
+		},
+		ProtoV6ProviderFactories: map[string]func() (tfprotov6.ProviderServer, error){
+			"axiom": providerserver.NewProtocol6WithError(NewAxiomProvider()),
+		},
+		CheckDestroy: testAccCheckAxiomResourcesDestroyed(client),
+		Steps: []resource.TestStep{
+			{
+				Config: config("first", `metadata = { team = "atlas", runbook = "https://example.com/{{.Name}}" }`),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("axiom_monitor.metadata", "metadata.team", "atlas"),
+					checkAPI(map[string]string{"team": "atlas", "runbook": "https://example.com/{{.Name}}"}),
+				),
+			},
+			{
+				// Leaving metadata out keeps the stored values.
+				Config: config("second", ""),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("axiom_monitor.metadata", "metadata.team", "atlas"),
+					checkAPI(map[string]string{"team": "atlas", "runbook": "https://example.com/{{.Name}}"}),
+				),
+			},
+			{
+				ResourceName:            "axiom_monitor.metadata",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"labels"},
+			},
+			{
+				// An empty map removes it.
+				Config: config("second", `metadata = {}`),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("axiom_monitor.metadata", "metadata.%", "0"),
+					checkAPI(map[string]string{}),
+				),
+			},
+		},
+	})
+}
+
+// skipUnlessMonitorMetadataEnabled skips the test when the organization has monitor metadata turned off.
+func skipUnlessMonitorMetadataEnabled(t *testing.T, client *ax.Client, dataset string) {
+	t.Helper()
+	ctx := context.Background()
+
+	if _, err := client.Datasets.Create(ctx, ax.DatasetCreateRequest{Name: dataset}); err != nil {
+		t.Fatalf("creating probe dataset: %v", err)
+	}
+	defer func() { _ = client.Datasets.Delete(ctx, dataset) }()
+
+	m, err := client.Monitors.Create(ctx, ax.MonitorCreateRequest{Monitor: ax.Monitor{
+		Name:      "metadata probe",
+		Type:      ax.MonitorTypeThreshold,
+		APLQuery:  "['" + dataset + "'] | summarize count()",
+		Operator:  ax.Above,
+		Threshold: 1000,
+		Interval:  5 * time.Minute,
+		Range:     5 * time.Minute,
+		Metadata:  map[string]string{"probe": "yes"},
+	}})
+	if err != nil {
+		if strings.Contains(err.Error(), "monitor metadata is not enabled") {
+			t.Skip("monitor metadata is not enabled for this organization")
+		}
+		t.Fatalf("creating probe monitor: %v", err)
+	}
+	_ = client.Monitors.Delete(ctx, m.ID)
 }
